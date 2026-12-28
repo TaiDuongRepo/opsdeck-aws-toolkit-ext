@@ -1,0 +1,74 @@
+/// Nội dung tab AWS của một project.
+namespace opsdeck_aws
+
+fn value(query: [(str, str)], key: str) -> str {
+    for pair in query {
+        if pair.0 == key { return pair.1.clone() }
+    }
+    ""
+}
+
+/// Các dòng đã lưu, mỗi khối có thêm link xem toàn bộ.
+fn overview(base: str, blocks: [Block]) -> str {
+    let out = ""
+    for i in 0..blocks.len() {
+        let title = esc(blocks[i].title)
+        let profile = esc(blocks[i].profile)
+        let s3 = blocks[i].kind == S3_KIND
+        let service = if s3 { "S3" } else { "CodeCommit" }
+        out.push("<section class=\"block\"><h3>$title</h3><p class=\"muted\">$service · profile $profile</p>")
+        let index = "$i"
+        for e in blocks[i].entries {
+            let label = "${e.name} · ${e.target}"
+            if s3 {
+                let at = parse_s3(e.target)
+                out.push(link(base, [("s", index.clone()), ("bucket", at.bucket.clone()), ("prefix", at.prefix.clone()), ("key", at.key.clone())], label))
+            } else {
+                out.push(link(base, [("s", index.clone()), ("repo", e.target.clone())], label))
+            }
+        }
+        let all = if s3 { "Xem mọi bucket →" } else { "Xem mọi repository →" }
+        out.push(link(base, [("s", index.clone())], all))
+        out.push("</section>")
+    }
+    out
+}
+
+fn browse(base: str, block: Block, query: [(str, str)]) -> str needs { Cli } fails { CliError, std.json.Bad } {
+    if block.kind == S3_KIND {
+        let at = Location { bucket: value(query, "bucket"), prefix: value(query, "prefix"), key: value(query, "key") }
+        if at.bucket.is_empty() { return bucket_list(base, block.profile)? }
+        if at.key.is_empty() { return object_list(base, block.profile, at, value(query, "token"))? }
+        return object_view(base, block.profile, at)?
+    }
+    let place = Place { repo: value(query, "repo"), at: value(query, "ref"), dir: value(query, "dir"), file: value(query, "file") }
+    if place.repo.is_empty() { repo_list(base, block.profile)? } else { repo_view(base, block.profile, place)? }
+}
+
+/// `base` là link đã escape tới tab này; `blocks` lấy từ setting đã lưu của project.
+/// Profile chỉ lấy từ setting, không bao giờ từ URL.
+pub fn render(base: str, blocks: [Block], query: [(str, str)]) -> str needs { Cli } {
+    if blocks.is_empty() {
+        return muted("Chưa có kết nối AWS. Thêm setting AWS S3 hoặc AWS CodeCommit ở thanh bên phải.")
+    }
+    for pair in query {
+        if !safe_value(pair.1) { return muted("Giá trị không hợp lệ.") }
+    }
+    let picked = value(query, "s")
+    if picked.is_empty() { return overview(base, blocks) }
+    let ix = std.num.parse_u64(picked) ?? blocks.len()
+    if ix >= blocks.len() { return muted("Setting đã thay đổi, hãy mở lại tab.") }
+    if !safe_value(blocks[ix].profile) { return muted("Profile không hợp lệ.") }
+    let home = "<a class=\"item\" href=\"$base\">← Các kết nối</a>"
+    try {
+        let body = browse(base, blocks[ix], query)?
+        "$home$body"
+    } catch {
+        CliError.Failed { message } => {
+            let shown = esc(message)
+            let profile = esc(blocks[ix].profile)
+            "$home<div class=\"notice\">AWS CLI báo lỗi. Nếu dùng SSO, thử <b>aws sso login --profile $profile</b>.</div><pre>$shown</pre>"
+        },
+        std.json.Bad { .. } => "$home<div class=\"notice\">Không đọc được kết quả từ AWS CLI.</div>",
+    }
+}

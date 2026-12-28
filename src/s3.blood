@@ -1,0 +1,141 @@
+/// Duyệt S3, chỉ đọc.
+namespace opsdeck_aws
+
+/// Object lớn hơn mức này không mở trong trình xem.
+pub const MAX_PREVIEW_BYTES: u64 = 262144
+
+@derive(std.Json)
+pub struct BucketJson { pub Name: str = "" }
+
+@derive(std.Json)
+pub struct BucketsJson { pub Buckets: Vec<BucketJson> = [] }
+
+@derive(std.Json)
+pub struct PrefixJson { pub Prefix: str = "" }
+
+@derive(std.Json)
+pub struct ObjectJson {
+    pub Key: str = ""
+    pub Size: u64 = 0
+    pub LastModified: str = ""
+}
+
+@derive(std.Json)
+pub struct ObjectsJson {
+    pub CommonPrefixes: Vec<PrefixJson> = []
+    pub Contents: Vec<ObjectJson> = []
+    pub NextContinuationToken: str = ""
+}
+
+@derive(Copy, std.Json)
+pub struct HeadJson { pub ContentLength: u64 = 0 }
+
+/// Một chỗ trong S3. `key` rỗng và `bucket` khác rỗng là đang xem thư mục `prefix`.
+pub struct Location {
+    pub bucket: str
+    pub prefix: str = ""
+    pub key: str = ""
+}
+
+/// `s3://bucket/a/b` thành bucket và phần sau. Kết thúc bằng `/` là thư mục, còn lại là object.
+pub fn parse_s3(uri: str) -> Location {
+    let text = uri.trim()
+    let rest = if text.starts_with("s3://") { text[5..text.len()].clone() } else { text.clone() }
+    let parts = rest.split("/")
+    let bucket = if parts.is_empty() { "" } else { parts[0].clone() }
+    if bucket.len() + 1 >= rest.len() { return Location { bucket } }
+    let path = rest[bucket.len() + 1..rest.len()].clone()
+    if path.ends_with("/") { Location { bucket, prefix: path } } else { Location { bucket, key: path } }
+}
+
+fn parent_prefix(prefix: str) -> str {
+    let parts = prefix.split("/")
+    let out = ""
+    let i: u64 = 0
+    while i + 2 < parts.len() {
+        out.push("${parts[i]}/")
+        i = i + 1
+    }
+    out
+}
+
+fn leaf(path: str) -> str {
+    let parts = path.split("/")
+    let i = parts.len()
+    while i > 0 {
+        i = i - 1
+        if !parts[i].is_empty() {
+            let slash = if path.ends_with("/") { "/" } else { "" }
+            return "${parts[i]}$slash"
+        }
+    }
+    path.clone()
+}
+
+fn bucket_list(base: str, profile: str) -> str needs { Cli } fails { CliError, std.json.Bad } {
+    let args: [str; 2] = ["s3api", "list-buckets"]
+    let data = std.json.decode<BucketsJson>(Cli.call(profile, args)?)?
+    let out = "<h3>Bucket</h3>"
+    for b in data.Buckets {
+        let pairs: [(str, str); 1] = [("bucket", b.Name.clone())]
+        out.push(link(base, pairs, b.Name))
+    }
+    if data.Buckets.is_empty() { out.push(muted("Profile này không thấy bucket nào.")) }
+    out
+}
+
+fn object_list(base: str, profile: str, at: Location, token: str) -> str needs { Cli } fails { CliError, std.json.Bad } {
+    let args: Vec<str> = [
+        "s3api",
+        "list-objects-v2",
+        "--bucket=${at.bucket}",
+        "--prefix=${at.prefix}",
+        "--delimiter=/",
+        "--max-keys=500",
+        "--no-paginate",
+    ]
+    if !token.is_empty() { args.push("--continuation-token=$token") }
+    let raw = Cli.call(profile, args.view_of())?
+    // Thư mục rỗng thì CLI không in gì.
+    let data = if raw.trim().is_empty() { ObjectsJson {} } else { std.json.decode<ObjectsJson>(raw)? }
+    let title = esc("s3://${at.bucket}/${at.prefix}")
+    let out = "<h3>$title</h3>"
+    let up: [(str, str); 2] = [("bucket", at.bucket.clone()), ("prefix", parent_prefix(at.prefix))]
+    if !at.prefix.is_empty() { out.push(link(base, up, "← Lên")) }
+    for p in data.CommonPrefixes {
+        let pairs: [(str, str); 2] = [("bucket", at.bucket.clone()), ("prefix", p.Prefix.clone())]
+        let label = leaf(p.Prefix)
+        out.push(link(base, pairs, "▸ $label"))
+    }
+    for o in data.Contents {
+        if o.Key == at.prefix { continue }
+        let pairs: [(str, str); 3] = [("bucket", at.bucket.clone()), ("prefix", at.prefix.clone()), ("key", o.Key.clone())]
+        let label = leaf(o.Key)
+        out.push(link(base, pairs, "$label · ${o.Size} byte · ${o.LastModified}"))
+    }
+    if data.CommonPrefixes.is_empty() && data.Contents.is_empty() { out.push(muted("Không có gì ở đây.")) }
+    if !data.NextContinuationToken.is_empty() {
+        let next: [(str, str); 3] = [("bucket", at.bucket.clone()), ("prefix", at.prefix.clone()), ("token", data.NextContinuationToken.clone())]
+        out.push(link(base, next, "Trang sau →"))
+    }
+    out
+}
+
+fn object_view(base: str, profile: str, at: Location) -> str needs { Cli } fails { CliError, std.json.Bad } {
+    let uri = "s3://${at.bucket}/${at.key}"
+    let head: [str; 4] = ["s3api", "head-object", "--bucket=${at.bucket}", "--key=${at.key}"]
+    let meta = std.json.decode<HeadJson>(Cli.call(profile, head)?)?
+    let title = esc(uri)
+    let out = "<h3>$title</h3>"
+    let back: [(str, str); 2] = [("bucket", at.bucket.clone()), ("prefix", at.prefix.clone())]
+    out.push(link(base, back, "← Quay lại"))
+    out.push(muted("${meta.ContentLength} byte"))
+    if meta.ContentLength > MAX_PREVIEW_BYTES {
+        out.push(muted("File lớn hơn 256 KB, không xem ở đây."))
+        return out
+    }
+    let get: [str; 4] = ["s3", "cp", uri.clone(), "-"]
+    let body = esc(Cli.call(profile, get)?)
+    out.push("<pre>$body</pre>")
+    out
+}

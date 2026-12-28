@@ -1,0 +1,10 @@
+[tools]
+"github:anomalyco/blood" = "latest"
+
+[tasks.test]
+description = "Kiểm tra kiểu và chạy test"
+run = ["blood check", "blood test"]
+
+[tasks.lint]
+description = "Chạy blood lint"
+run = "blood lint"

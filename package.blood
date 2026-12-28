@@ -1,0 +1,4 @@
+Package {
+    name: "opsdeck_aws"
+    version: "0.1.0"
+}

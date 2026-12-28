@@ -1,0 +1,39 @@
+/// Cửa duy nhất ra ngoài: gọi AWS CLI. Test thay bằng layer giả.
+namespace opsdeck_aws
+
+pub enum CliError {
+    Failed { message: str }
+}
+
+pub service Cli {
+    /// Chạy `aws` với profile và các tham số, trả về stdout.
+    fn call(profile: str, args: [str]) -> str fails { CliError };
+}
+
+pub layer Aws: Cli needs { std.sys.Process } {
+    fn call(profile: str, args: [str]) -> str fails { CliError } {
+        let cmd = std.sys.command("aws")
+        cmd.args.push("--profile=$profile")
+        cmd.args.push("--output=json")
+        cmd.args.push("--no-cli-pager")
+        cmd.args.push("--cli-connect-timeout=5")
+        cmd.args.push("--cli-read-timeout=20")
+        for a in args { cmd.args.push(a.clone()) }
+        cmd.timeout_ns = 30000000000
+        try {
+            let out = std.sys.Process.run(cmd)?
+            out.stdout.clone()
+        } catch {
+            std.sys.Nonzero { output } => fail CliError.Failed { message: output.stderr.trim().clone() },
+            std.sys.IoError { .. } => fail CliError.Failed {
+                message: "Không chạy được lệnh aws (chưa cài, quá 30 giây, hoặc file không phải văn bản).",
+            },
+        }
+    }
+}
+
+/// AWS CLI đọc file trên máy khi giá trị tham số bắt đầu bằng `file://` hoặc `fileb://`.
+/// Giá trị từ URL hoặc setting không được phép làm vậy.
+pub fn safe_value(v: str) -> bool {
+    !v.starts_with("file:") && !v.starts_with("fileb:")
+}
