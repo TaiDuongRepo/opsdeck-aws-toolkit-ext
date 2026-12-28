@@ -1,4 +1,3 @@
-This is a Blood package (`package.blood` + `.blood` files), an extension compiled into OpsDeck Blood.
-Run `blood guide` for syntax/laws, `blood guide std` for typed stdlib signatures, and `blood guide list` for all topics.
-Run `blood check` and `blood test` after edits.
-OpsDeck pins this package by commit: after committing here, run `blood pkg update opsdeck_aws` there.
+Go extension for OpsDeck Blood (protocol 1). OpsDeck runs `command` from `opsdeck.json` with one JSON argument and renders the JSON printed on stdout.
+Tools come from mise: `mise run test`, `mise run build`.
+Every action must stay read-only; these profiles can point at production.

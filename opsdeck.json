@@ -1,0 +1,26 @@
+{
+  "protocol": 1,
+  "id": "aws",
+  "name": "AWS Toolkit",
+  "version": "0.1.0",
+  "command": ["./bin/opsdeck-aws"],
+  "build": ["mise", "exec", "--", "go", "build", "-trimpath", "-o", "bin/opsdeck-aws", "."],
+  "settings": [
+    {
+      "id": "aws",
+      "title": "AWS",
+      "fields": [
+        { "key": "profile", "label": "Profile AWS", "hint": "sit" },
+        { "key": "account_id", "label": "Account ID", "hint": "123456789012", "optional": true },
+        { "key": "region", "label": "Region", "hint": "ap-southeast-1", "optional": true }
+      ]
+    }
+  ],
+  "actions": [
+    { "id": "s3.open", "title": "Xem S3", "readonly": true, "applies_to": ["s3://"] },
+    { "id": "codecommit.changes", "title": "Changes", "readonly": true, "applies_to": ["codecommit://"] },
+    { "id": "codecommit.prs", "title": "Pull request", "readonly": true, "applies_to": ["codecommit://"] },
+    { "id": "codecommit.pr", "title": "Chi tiết PR", "readonly": true, "applies_to": ["row:"] },
+    { "id": "codecommit.diff", "title": "Diff", "readonly": true, "applies_to": ["row:"] }
+  ]
+}

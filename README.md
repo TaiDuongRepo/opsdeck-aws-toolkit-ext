@@ -1,31 +1,44 @@
 # OpsDeck AWS Toolkit
 
-Extension cho OpsDeck (Blood): tab **AWS** trong mỗi project để xem Amazon S3 và CodeCommit. **Chỉ đọc.**
+Extension cho OpsDeck (Blood) để xem Amazon S3 và CodeCommit. **Chỉ đọc.** Là chương trình Go riêng: OpsDeck gọi nó, nhận JSON và tự vẽ.
 
-- **S3**: xem bucket, thư mục, file text tối đa 256 KB.
-- **CodeCommit**: xem repository, nhánh, thư mục, file text tối đa 256 KB.
+## Cài
 
-## Dùng
+1. Trong OpsDeck, thêm thư mục này ở phần extension, rồi bấm đồng ý. OpsDeck tự build bằng lệnh `build` trong `opsdeck.json` (cần `mise`).
+2. Trong project, thêm setting **AWS**: profile, và tùy chọn account ID, region. Có account ID thì extension từ chối profile thuộc account khác.
+3. Thêm từng dòng với đường dẫn `s3://bucket/thu-muc/` hoặc `codecommit://ten-repo`, rồi bấm nút trên dòng.
 
-Trong OpsDeck, mở một project, ở thanh bên phải thêm setting **AWS S3** hoặc **AWS CodeCommit** với tên profile AWS, rồi thêm từng đường dẫn `s3://` hoặc tên repository. Mở tab **AWS**.
+Profile SSO thì đăng nhập trước: `aws sso login --profile <profile>`.
 
-Extension gọi AWS CLI v2 trên máy, nên cần có lệnh `aws` trong `PATH`. Profile SSO thì đăng nhập trước bằng `aws sso login --profile <profile>`. Region lấy từ cấu hình của profile.
+## Xem được gì
 
-## An toàn
+| Nút | Nội dung |
+|---|---|
+| Xem S3 | Bucket, thư mục (500 mục một trang), file text tối đa 256 KB. `s3://` để xem mọi bucket |
+| Changes | File mà commit mới nhất của nhánh mặc định đã đổi, mở được diff |
+| Pull request | 30 PR đang mở; chi tiết, file đổi và diff |
 
-- Chỉ chạy các lệnh đọc: `list-*`, `get-*`, `head-object`, `s3 cp s3://... -`.
-- Profile chỉ lấy từ setting đã lưu, không lấy từ URL.
-- Tham số truyền thẳng cho `aws`, không qua shell; giá trị bắt đầu bằng `file://` bị từ chối.
-- OpsDeck không có đăng nhập: ai truy cập được cổng của nó trên máy này đều đọc được những gì profile đọc được.
+## Giao thức
+
+OpsDeck chạy `command` trong `opsdeck.json` với một tham số JSON (`protocol`, `action`, `setting`, `item`, `params`). Chương trình in đúng một JSON ra stdout: `{"ok":true,"view":{...}}` hoặc `{"ok":false,"error":{"code","message"}}`. `view.kind` là `table`, `text` hoặc `diff`.
+
+Action chỉ mở từ một dòng kết quả khai `applies_to: ["row:"]` để OpsDeck không hiện thành nút.
+
+Chạy thử không cần OpsDeck:
+
+```bash
+mise run build
+```
+
+```bash
+./bin/opsdeck-aws '{"protocol":1,"action":"s3.open","setting":{"profile":"sit"},"item":{"name":"x","path":"s3://"}}'
+```
 
 ## Phát triển
 
 ```bash
+mise install
 mise run test
 ```
 
-OpsDeck ghim extension theo commit. Sau khi commit ở đây, chạy trong thư mục OpsDeck:
-
-```bash
-blood pkg update opsdeck_aws
-```
+`AWS_ENDPOINT_URL` trỏ extension tới endpoint khác, ví dụ MinIO.

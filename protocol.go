@@ -1,0 +1,53 @@
+package main
+
+// JSON trao đổi với OpsDeck (protocol 1).
+
+const protocolVersion = 1
+
+type Request struct {
+	Protocol int               `json:"protocol"`
+	Action   string            `json:"action"`
+	Setting  map[string]string `json:"setting"`
+	Item     struct {
+		Name string `json:"name"`
+		Path string `json:"path"`
+	} `json:"item"`
+	Params map[string]string `json:"params"`
+}
+
+type Row struct {
+	Cells  []string          `json:"cells"`
+	Action string            `json:"action,omitempty"`
+	Params map[string]string `json:"params,omitempty"`
+}
+
+type View struct {
+	Kind    string   `json:"kind"`
+	Title   string   `json:"title,omitempty"`
+	Columns []string `json:"columns,omitempty"`
+	Rows    []Row    `json:"rows,omitempty"`
+	Text    string   `json:"text,omitempty"`
+}
+
+type Error struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *Error) Error() string { return e.Message }
+
+type Response struct {
+	OK    bool   `json:"ok"`
+	View  *View  `json:"view,omitempty"`
+	Error *Error `json:"error,omitempty"`
+}
+
+func badRequest(msg string) error { return &Error{Code: "bad_request", Message: msg} }
+
+func table(title string, columns []string, rows []Row) *View {
+	return &View{Kind: "table", Title: title, Columns: columns, Rows: rows}
+}
+
+func textView(title, text string) *View {
+	return &View{Kind: "text", Title: title, Text: text}
+}

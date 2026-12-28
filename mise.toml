@@ -1,10 +1,10 @@
 [tools]
-"github:anomalyco/blood" = "latest"
+go = "1.27.5"
 
 [tasks.test]
-description = "Kiểm tra kiểu và chạy test"
-run = ["blood check", "blood test"]
+description = "go vet và test"
+run = ["go vet ./...", "go test ./..."]
 
-[tasks.lint]
-description = "Chạy blood lint"
-run = "blood lint"
+[tasks.build]
+description = "Build binary bin/opsdeck-aws mà OpsDeck gọi"
+run = 'CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/opsdeck-aws .'
