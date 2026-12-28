@@ -4,7 +4,7 @@ Extension cho OpsDeck (Blood) để xem Amazon S3 và CodeCommit. **Chỉ đọc
 
 ## Cài
 
-1. Trong OpsDeck, thêm thư mục này ở phần extension, rồi bấm đồng ý. OpsDeck tự build bằng lệnh `build` trong `opsdeck.json` (cần `mise`).
+1. Trong OpsDeck, cài extension bằng link `https://github.com/TaiDuongRepo/opsdeck-aws-toolkit-ext.git` (hoặc thêm thư mục đã clone sẵn), rồi bấm đồng ý. OpsDeck tự build bằng lệnh `build` trong `opsdeck.json` (cần `mise`).
 2. Trong project, thêm setting **AWS**: profile, và tùy chọn account ID, region. Có account ID thì extension từ chối profile thuộc account khác.
 3. Thêm từng dòng với đường dẫn `s3://bucket/thu-muc/` hoặc `codecommit://ten-repo`, rồi bấm nút trên dòng.
 
