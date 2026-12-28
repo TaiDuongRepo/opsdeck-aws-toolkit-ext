@@ -23,6 +23,8 @@ type editS3 struct {
 	old        s3.GetObjectOutput
 	grants     []s3types.Grant
 	tagErr     error
+	getErr     error
+	aclErr     error
 	putErr     error
 	versioning s3types.BucketVersioningStatus
 	put        *s3.PutObjectInput
@@ -41,6 +43,9 @@ func httpError(status int) error {
 }
 
 func (f *editS3) GetObject(_ context.Context, in *s3.GetObjectInput, _ ...func(*s3.Options)) (*s3.GetObjectOutput, error) {
+	if f.getErr != nil {
+		return nil, f.getErr
+	}
 	if in.IfMatch != nil && *in.IfMatch != `"v1"` {
 		return nil, httpError(http.StatusPreconditionFailed)
 	}
@@ -51,7 +56,7 @@ func (f *editS3) GetObject(_ context.Context, in *s3.GetObjectInput, _ ...func(*
 }
 
 func (f *editS3) GetObjectAcl(context.Context, *s3.GetObjectAclInput, ...func(*s3.Options)) (*s3.GetObjectAclOutput, error) {
-	return &s3.GetObjectAclOutput{Owner: &s3types.Owner{ID: aws.String("owner")}, Grants: f.grants}, nil
+	return &s3.GetObjectAclOutput{Owner: &s3types.Owner{ID: aws.String("owner")}, Grants: f.grants}, f.aclErr
 }
 
 func (f *editS3) GetObjectTagging(context.Context, *s3.GetObjectTaggingInput, ...func(*s3.Options)) (*s3.GetObjectTaggingOutput, error) {
@@ -171,5 +176,26 @@ func TestSaveRefuses(t *testing.T) {
 	f := &editS3{fakeS3: fakeS3{body: "a"}}
 	if r := edit(t, f, "s3.save", "a.txt", input("a", `"v1"`)); !r.OK || f.put != nil {
 		t.Errorf("%+v", r)
+	}
+}
+
+// Câu báo lỗi người dùng đọc: nói bị từ chối ở đâu, không chép lỗi SDK hay nội dung file.
+func TestSaveMessages(t *testing.T) {
+	const tail = "; cũng có thể do bucket policy hoặc khóa KMS chặn."
+	for _, tc := range []struct {
+		f    editS3
+		want string
+	}{
+		{editS3{putErr: httpError(412)}, "File trên S3 đã đổi hoặc bị xóa sau khi bạn mở. Chưa ghi gì."},
+		{editS3{putErr: httpError(403)}, "Chưa ghi gì: S3 từ chối ghi file (PutObject). Hãy kiểm tra quyền s3:PutObject, s3:PutObjectTagging và kms:GenerateDataKey" + tail},
+		{editS3{getErr: httpError(403)}, "Chưa ghi gì: S3 từ chối đọc file trước khi ghi (GetObject). Hãy kiểm tra quyền s3:GetObject và kms:Decrypt" + tail},
+		{editS3{aclErr: httpError(403)}, "Chưa ghi gì: S3 từ chối đọc ACL của file cũ (GetObjectAcl), nên không giữ được ACL. Hãy kiểm tra quyền s3:GetObjectAcl" + tail},
+		{editS3{tagErr: httpError(403)}, "Chưa ghi gì: S3 từ chối đọc tag của file cũ (GetObjectTagging), nên không giữ được tag. Hãy kiểm tra quyền s3:GetObjectTagging (và s3:GetObjectVersionTagging nếu bucket có versioning)" + tail},
+	} {
+		tc.f.body = "a"
+		r := edit(t, &tc.f, "s3.save", "a.txt", input("noi-dung-rieng", `"v1"`))
+		if r.OK || r.Error.Message != tc.want {
+			t.Errorf("got %+v\nwant %s", r.Error, tc.want)
+		}
 	}
 }

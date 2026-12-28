@@ -35,7 +35,15 @@ type saveInput struct {
 func invalid(msg string) error  { return &Error{Code: "invalid", Message: msg} }
 func conflict(msg string) error { return &Error{Code: "conflict", Message: msg} }
 
-const changed = "File trên S3 đã đổi hoặc bị xóa sau khi bạn mở. Chưa ghi gì. Chép phần đã sửa ra, mở lại file rồi sửa tiếp."
+const changed = "File trên S3 đã đổi hoặc bị xóa sau khi bạn mở. Chưa ghi gì."
+
+// forbidden là lỗi 403 về quyền. Credential sai hay hết hạn có mã riêng, để explain xử lý.
+func forbidden(err error) bool { return denied(err) || errorCode(err) == "Forbidden" }
+
+// refused nói thao tác nào bị S3 từ chối mà không chép lỗi SDK. 403 có nhiều nguyên nhân nên chỉ gợi ý chỗ cần kiểm tra.
+func refused(operation, check string) error {
+	return &Error{Code: "denied", Message: "Chưa ghi gì: S3 từ chối " + operation + ". Hãy kiểm tra quyền " + check + "; cũng có thể do bucket policy hoặc khóa KMS chặn."}
+}
 
 // versioningNote nói trước cho người sửa biết có lấy lại được bản cũ không.
 func versioningNote(ctx context.Context, api s3API, bucket string) string {
@@ -70,6 +78,9 @@ func saveObject(ctx context.Context, c clients, req Request, stdin io.Reader) (*
 	// IfMatch ở đây vừa phát hiện xung đột sớm, vừa bảo đảm thuộc tính đọc được là của đúng bản đã mở.
 	old, err := api.GetObject(ctx, &s3.GetObjectInput{Bucket: &bucket, Key: &key, IfMatch: &in.Version})
 	if err != nil {
+		if forbidden(err) {
+			return nil, refused("đọc file trước khi ghi (GetObject)", "s3:GetObject và kms:Decrypt")
+		}
 		return nil, saveError(err)
 	}
 	defer old.Body.Close()
@@ -106,6 +117,9 @@ func saveObject(ctx context.Context, c clients, req Request, stdin io.Reader) (*
 		if !errors.As(err, &re) {
 			return nil, &Error{Code: "failed", Message: "Mất kết nối khi đang ghi, không rõ đã lưu hay chưa. Mở lại file để kiểm tra trước khi lưu tiếp."}
 		}
+		if forbidden(err) {
+			return nil, refused("ghi file (PutObject)", "s3:PutObject, s3:PutObjectTagging và kms:GenerateDataKey")
+		}
 		return nil, saveError(err)
 	}
 	fields := []Field{{"Kết quả", "Đã lưu"}, {"Versioning", note}}
@@ -135,9 +149,9 @@ func keepProperties(ctx context.Context, api s3API, bucket, key string, old *s3.
 	stop := func(why string) error {
 		return &Error{Code: "failed", Message: "Chưa ghi gì: " + why}
 	}
-	unreadable := func(what, permission string, err error) error {
-		if denied(err) {
-			return &Error{Code: "denied", Message: "Chưa ghi gì: không đọc được " + what + " của file cũ nên không giữ được. Cần quyền " + permission + "."}
+	unreadable := func(what, operation, permission string, err error) error {
+		if forbidden(err) {
+			return refused("đọc "+what+" của file cũ ("+operation+"), nên không giữ được "+what, permission)
 		}
 		return stop("không đọc được " + what + " của file cũ: " + err.Error())
 	}
@@ -158,7 +172,7 @@ func keepProperties(ctx context.Context, api s3API, bucket, key string, old *s3.
 
 	acl, err := api.GetObjectAcl(ctx, &s3.GetObjectAclInput{Bucket: &bucket, Key: &key})
 	if err != nil {
-		return nil, unreadable("ACL", "s3:GetObjectAcl", err)
+		return nil, unreadable("ACL", "GetObjectAcl", "s3:GetObjectAcl", err)
 	}
 	for _, g := range acl.Grants {
 		if g.Permission != types.PermissionFullControl || g.Grantee == nil || acl.Owner == nil || aws.ToString(g.Grantee.ID) == "" || aws.ToString(g.Grantee.ID) != aws.ToString(acl.Owner.ID) {
@@ -168,7 +182,7 @@ func keepProperties(ctx context.Context, api s3API, bucket, key string, old *s3.
 	// Luôn hỏi tag: TagCount của GetObject vắng mặt cả khi không có quyền đọc tag.
 	tags, err := api.GetObjectTagging(ctx, &s3.GetObjectTaggingInput{Bucket: &bucket, Key: &key, VersionId: old.VersionId})
 	if err != nil {
-		return nil, unreadable("tag", "s3:GetObjectTagging (và s3:GetObjectVersionTagging nếu bucket có versioning)", err)
+		return nil, unreadable("tag", "GetObjectTagging", "s3:GetObjectTagging (và s3:GetObjectVersionTagging nếu bucket có versioning)", err)
 	}
 
 	put := &s3.PutObjectInput{
