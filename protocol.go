@@ -29,6 +29,10 @@ type View struct {
 	Text    string   `json:"text,omitempty"`
 	Fields  []Field  `json:"fields,omitempty"`
 	Options []Option `json:"options,omitempty"`
+	// Chỉ cho kind "editor": OpsDeck gọi SaveAction, gửi lại Version nguyên vẹn.
+	Version    string `json:"version,omitempty"`
+	SaveAction string `json:"save_action,omitempty"`
+	Note       string `json:"note,omitempty"`
 }
 
 type Field struct {
@@ -58,6 +62,10 @@ func badRequest(msg string) error { return &Error{Code: "bad_request", Message: 
 
 func table(title string, columns []string, rows []Row) *View {
 	return &View{Kind: "table", Title: title, Columns: columns, Rows: rows}
+}
+
+func fieldsView(title string, fields ...Field) *View {
+	return &View{Kind: "fields", Title: title, Fields: fields}
 }
 
 func textView(title, text string) *View {

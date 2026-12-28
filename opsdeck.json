@@ -2,7 +2,7 @@
   "protocol": 1,
   "id": "aws",
   "name": "AWS Toolkit",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "command": ["./bin/opsdeck-aws"],
   "build": ["mise", "exec", "--", "go", "build", "-trimpath", "-o", "bin/opsdeck-aws", "."],
   "settings": [
@@ -20,6 +20,7 @@
     { "id": "aws.profiles", "title": "Danh sách profile", "readonly": true, "applies_to": ["row:"] },
     { "id": "codecommit.status", "title": "Trạng thái", "readonly": true, "applies_to": ["codecommit://"], "status": true },
     { "id": "s3.open", "title": "Xem S3", "readonly": true, "applies_to": ["s3://"] },
+    { "id": "s3.save", "title": "Lưu file S3", "write": true, "applies_to": ["s3://"] },
     { "id": "codecommit.changes", "title": "Changes", "readonly": true, "applies_to": ["codecommit://"] },
     { "id": "codecommit.prs", "title": "Pull request", "readonly": true, "applies_to": ["codecommit://"] },
     { "id": "codecommit.pr", "title": "Chi tiết PR", "readonly": true, "applies_to": ["row:"] },
