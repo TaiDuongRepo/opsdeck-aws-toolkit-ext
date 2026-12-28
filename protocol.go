@@ -27,6 +27,18 @@ type View struct {
 	Columns []string `json:"columns,omitempty"`
 	Rows    []Row    `json:"rows,omitempty"`
 	Text    string   `json:"text,omitempty"`
+	Fields  []Field  `json:"fields,omitempty"`
+	Options []Option `json:"options,omitempty"`
+}
+
+type Field struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+type Option struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
 }
 
 type Error struct {
