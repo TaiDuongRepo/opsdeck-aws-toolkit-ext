@@ -1,4 +1,5 @@
-// opsdeck-aws là extension của OpsDeck: xem Amazon S3 và CodeCommit, chỉ đọc.
+// opsdeck-aws là extension của OpsDeck: xem Amazon S3 và CodeCommit.
+// Chỉ đọc, trừ s3.save (lưu một file văn bản đã mở).
 //
 // OpsDeck chạy `opsdeck-aws '<json>'`; chương trình in đúng một JSON ra stdout.
 package main
@@ -8,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -29,7 +31,7 @@ func main() {
 	if len(os.Args) == 2 {
 		arg = os.Args[1]
 	}
-	view, err := run(ctx, arg, connect)
+	view, err := run(ctx, arg, os.Stdin, connect)
 	if err := json.NewEncoder(os.Stdout).Encode(respond(view, err, arg)); err != nil {
 		fmt.Fprintln(os.Stderr, "opsdeck-aws:", err)
 		os.Exit(1)
@@ -79,7 +81,7 @@ func connect(ctx context.Context, profile, region string) (clients, error) {
 	}, nil
 }
 
-func run(ctx context.Context, arg string, dial connector) (*View, error) {
+func run(ctx context.Context, arg string, stdin io.Reader, dial connector) (*View, error) {
 	var req Request
 	if err := json.Unmarshal([]byte(arg), &req); err != nil {
 		return nil, badRequest("Cần một tham số là JSON của OpsDeck.")
@@ -126,6 +128,8 @@ func run(ctx context.Context, arg string, dial connector) (*View, error) {
 	switch {
 	case req.Action == "s3.open":
 		return openS3(ctx, c, req)
+	case req.Action == saveAction:
+		return saveObject(ctx, c, req, stdin)
 	case strings.HasPrefix(req.Action, "codecommit."):
 		repo, ok := strings.CutPrefix(req.Item.Path, "codecommit://")
 		repo = strings.Trim(repo, "/")
@@ -141,13 +145,21 @@ func respond(view *View, err error, arg string) Response {
 	if err == nil {
 		return Response{OK: true, View: view}
 	}
-	var known *Error
-	if errors.As(err, &known) {
-		return Response{Error: known}
-	}
 	var req Request
 	_ = json.Unmarshal([]byte(arg), &req)
-	return Response{Error: explain(err, req.Setting["profile"])}
+	var known *Error
+	if !errors.As(err, &known) {
+		known = explain(err, req.Setting["profile"])
+	}
+	// Lưu file chỉ có bốn mã lỗi theo hợp đồng với OpsDeck.
+	if req.Action == saveAction {
+		switch known.Code {
+		case "conflict", "denied", "invalid", "failed":
+		default:
+			known = &Error{Code: "failed", Message: known.Message}
+		}
+	}
+	return Response{Error: known}
 }
 
 // explain đổi lỗi AWS thành câu nói được phải làm gì.

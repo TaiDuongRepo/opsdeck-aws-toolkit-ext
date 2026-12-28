@@ -136,7 +136,7 @@ aws_session_token = test-token-value
 
 func TestProfiles(t *testing.T) {
 	awsFiles(t)
-	view, err := run(context.Background(), `{"protocol":1,"action":"aws.profiles","setting":{},"item":{"name":"","path":""},"params":{}}`, nil)
+	view, err := run(context.Background(), `{"protocol":1,"action":"aws.profiles","setting":{},"item":{"name":"","path":""},"params":{}}`, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestRegionAndUnknownProfile(t *testing.T) {
 	}
 	req := `{"protocol":1,"action":"s3.open","setting":{"profile":"demo"%s},"item":{"path":"s3://"}}`
 	for extra, want := range map[string]string{"": "ap-southeast-1", `,"region":"eu-north-1"`: "eu-north-1"} {
-		if _, err := run(context.Background(), fmt.Sprintf(req, extra), dial); err != nil || got != want {
+		if _, err := run(context.Background(), fmt.Sprintf(req, extra), nil, dial); err != nil || got != want {
 			t.Errorf("region %q, muốn %q: %v", got, want, err)
 		}
 	}
@@ -230,7 +230,7 @@ func call(t *testing.T, action, path string, setting, params map[string]string, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := run(context.Background(), string(arg), fake(body))
+	view, err := run(context.Background(), string(arg), nil, fake(body))
 	return respond(view, err, string(arg))
 }
 
@@ -309,7 +309,7 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
-// Mọi action khai báo phải chỉ đọc và được xử lý.
+// Mọi action khai báo phải được xử lý và chỉ đọc; action ghi duy nhất là s3.save.
 func TestManifest(t *testing.T) {
 	data, err := os.ReadFile("opsdeck.json")
 	if err != nil {
@@ -320,16 +320,22 @@ func TestManifest(t *testing.T) {
 		Actions  []struct {
 			ID       string
 			Readonly bool
+			Write    bool
+			Applies  []string `json:"applies_to"`
 		}
 	}
 	if err := json.Unmarshal(data, &m); err != nil || m.Protocol != protocolVersion {
 		t.Fatal(m.Protocol, err)
 	}
 	for _, a := range m.Actions {
-		if !a.Readonly {
-			t.Errorf("%s không chỉ đọc", a.ID)
+		if save := a.ID == saveAction; a.Write != save || a.Readonly == save {
+			t.Errorf("%s khai sai readonly/write", a.ID)
 		}
-		if a.ID != "s3.open" && a.ID != "aws.profiles" && !strings.HasPrefix(a.ID, "codecommit.") {
+		// OpsDeck chỉ cho lưu khi applies_to khớp đường dẫn của dòng.
+		if a.ID == saveAction && strings.Join(a.Applies, " ") != "s3://" {
+			t.Error(a.Applies)
+		}
+		if a.ID != "s3.open" && a.ID != saveAction && a.ID != "aws.profiles" && !strings.HasPrefix(a.ID, "codecommit.") {
 			t.Errorf("chưa xử lý %s", a.ID)
 		}
 	}

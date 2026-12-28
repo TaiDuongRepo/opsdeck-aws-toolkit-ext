@@ -1,6 +1,6 @@
 # OpsDeck AWS Toolkit
 
-Extension cho OpsDeck (Blood) để xem Amazon S3 và CodeCommit. **Chỉ đọc.** Là chương trình Go riêng: OpsDeck gọi nó, nhận JSON và tự vẽ.
+Extension cho OpsDeck (Blood) để xem Amazon S3 và CodeCommit. **Chỉ đọc, trừ một việc: sửa file văn bản trên S3.** Là chương trình Go riêng: OpsDeck gọi nó, nhận JSON và tự vẽ.
 
 ## Cài
 
@@ -14,14 +14,37 @@ Profile SSO thì đăng nhập trước: `aws sso login --profile <profile>`.
 
 | Nút | Nội dung |
 |---|---|
-| Xem S3 | Bucket, thư mục (500 mục một trang), file text tối đa 256 KB. `s3://` để xem mọi bucket |
+| Xem S3 | Bucket, thư mục (500 mục một trang), file text tối đa 256 KB (mở ra sửa được). `s3://` để xem mọi bucket |
 | Trạng thái | Hiện ngay dưới dòng repo: nhánh mặc định, commit mới nhất, số PR đang mở, gộp được hay xung đột (10 PR đầu) |
 | Changes | File mà commit mới nhất của nhánh mặc định đã đổi, mở được diff |
 | Pull request | 30 PR đang mở; chi tiết, file đổi và diff |
 
+## Sửa file trên S3
+
+Cần OpsDeck hỗ trợ view `editor`. Profile trỏ tới đâu thì ghi vào đó, kể cả production: muốn chắc chắn không ghi được thì dùng profile không có quyền `s3:PutObject`.
+
+- Chỉ sửa file văn bản UTF-8 có sẵn, tối đa 256 KB. Không tạo, xóa hay đổi tên.
+- Ghi bằng `If-Match` với ETag lúc mở. File đã bị người khác sửa thì báo xung đột, không ghi đè.
+- Giữ Content-Type và các header nội dung, metadata, storage class, tag, mã hóa (cả khóa KMS), kiểu xuống dòng.
+- Không ghi (và nói lý do) nếu không đọc được ACL hay tag, hoặc file có ACL cấp quyền riêng, Object Lock, SSE-C.
+- File `.json`, `.yaml`, `.yml` sai cú pháp thì không ghi.
+- Bucket không bật versioning thì lưu xong không lấy lại được bản cũ; màn hình sửa có cảnh báo.
+- `If-Match` là tính năng của Amazon S3. Endpoint tương thích S3 nào bỏ qua nó thì không phát hiện được xung đột.
+
+Quyền IAM cần thêm ngoài quyền xem:
+
+| Quyền | Dùng để |
+|---|---|
+| `s3:PutObject` | Ghi file |
+| `s3:GetObjectAcl` | Kiểm tra ACL trước khi ghi |
+| `s3:GetObjectTagging`, `s3:GetObjectVersionTagging` | Đọc tag để giữ lại |
+| `s3:PutObjectTagging` | Ghi lại tag |
+| `s3:GetBucketVersioning` | Cảnh báo (thiếu thì vẫn lưu được) |
+| `kms:Decrypt`, `kms:GenerateDataKey` | File mã hóa bằng khóa KMS |
+
 ## Giao thức
 
-OpsDeck chạy `command` trong `opsdeck.json` với một tham số JSON (`protocol`, `action`, `setting`, `item`, `params`). Chương trình in đúng một JSON ra stdout: `{"ok":true,"view":{...}}` hoặc `{"ok":false,"error":{"code","message"}}`. `view.kind` là `table`, `text`, `diff`, `fields` hoặc `options`. Trường có `options_action` lấy danh sách chọn từ action đó; action có `status: true` được OpsDeck tự gọi cho từng dòng.
+OpsDeck chạy `command` trong `opsdeck.json` với một tham số JSON (`protocol`, `action`, `setting`, `item`, `params`). Chương trình in đúng một JSON ra stdout: `{"ok":true,"view":{...}}` hoặc `{"ok":false,"error":{"code","message"}}`. `view.kind` là `table`, `text`, `diff`, `fields`, `options` hoặc `editor` (`text`, `version`, `save_action`, `note`). Action ghi khai `write: true`; `s3.save` nhận `{"text","version"}` qua stdin, lỗi có mã `conflict`, `denied`, `invalid` hoặc `failed`. Trường có `options_action` lấy danh sách chọn từ action đó; action có `status: true` được OpsDeck tự gọi cho từng dòng.
 
 Danh sách profile chỉ gồm tên, account ID và region; khóa và token không được đọc ra.
 

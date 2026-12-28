@@ -14,7 +14,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
-// File lớn hơn mức này không mở.
+// File lớn hơn mức này không mở, không sửa.
 const maxPreview = 256 << 10
 
 const pageSize = 500
@@ -24,18 +24,31 @@ type s3API interface {
 	HeadBucket(context.Context, *s3.HeadBucketInput, ...func(*s3.Options)) (*s3.HeadBucketOutput, error)
 	ListObjectsV2(context.Context, *s3.ListObjectsV2Input, ...func(*s3.Options)) (*s3.ListObjectsV2Output, error)
 	GetObject(context.Context, *s3.GetObjectInput, ...func(*s3.Options)) (*s3.GetObjectOutput, error)
+	GetObjectAcl(context.Context, *s3.GetObjectAclInput, ...func(*s3.Options)) (*s3.GetObjectAclOutput, error)
+	GetObjectTagging(context.Context, *s3.GetObjectTaggingInput, ...func(*s3.Options)) (*s3.GetObjectTaggingOutput, error)
+	GetBucketVersioning(context.Context, *s3.GetBucketVersioningInput, ...func(*s3.Options)) (*s3.GetBucketVersioningOutput, error)
+	PutObject(context.Context, *s3.PutObjectInput, ...func(*s3.Options)) (*s3.PutObjectOutput, error)
+}
+
+// s3Target là bucket/key trong params, không có thì theo đường dẫn của dòng.
+func s3Target(req Request) (bucket, key string, err error) {
+	bucket, key = req.Params["bucket"], req.Params["key"]
+	if bucket == "" {
+		rest, ok := strings.CutPrefix(req.Item.Path, "s3://")
+		if !ok {
+			return "", "", badRequest("Đường dẫn S3 bắt đầu bằng s3://.")
+		}
+		bucket, key, _ = strings.Cut(rest, "/")
+	}
+	return bucket, key, nil
 }
 
 // openS3 mở bucket/prefix/key trong params, không có thì theo đường dẫn của dòng.
 // Kết thúc bằng "/" hoặc chỉ có bucket là thư mục, còn lại là object.
 func openS3(ctx context.Context, c clients, req Request) (*View, error) {
-	bucket, key := req.Params["bucket"], req.Params["key"]
-	if bucket == "" {
-		rest, ok := strings.CutPrefix(req.Item.Path, "s3://")
-		if !ok {
-			return nil, badRequest("Đường dẫn S3 bắt đầu bằng s3://.")
-		}
-		bucket, key, _ = strings.Cut(rest, "/")
+	bucket, key, err := s3Target(req)
+	if err != nil {
+		return nil, err
 	}
 	// params "buckets" để từ một bucket quay ra danh sách.
 	if bucket == "" || req.Params["buckets"] != "" {
@@ -126,17 +139,21 @@ func readObject(ctx context.Context, api s3API, bucket, key string) (*View, erro
 	if err != nil {
 		return nil, err
 	}
-	return textView("s3://"+bucket+"/"+key, preview(data)), nil
+	title, etag := "s3://"+bucket+"/"+key, aws.ToString(out.ETag)
+	if etag == "" || len(data) > maxPreview || !isText(data) {
+		return textView(title, preview(data)), nil
+	}
+	return &View{Kind: "editor", Title: title, Text: string(data), Version: etag, SaveAction: saveAction, Note: versioningNote(ctx, api, bucket)}, nil
 }
 
 func isText(data []byte) bool { return utf8.Valid(data) && !bytes.Contains(data, []byte{0}) }
 
 func preview(data []byte) string {
 	if len(data) > maxPreview {
-		return "File lớn hơn 256 KB, không xem ở đây."
+		return "File lớn hơn 256 KB, không xem hay sửa ở đây."
 	}
 	if !isText(data) {
-		return "File nhị phân, không xem được."
+		return "File nhị phân hoặc không phải UTF-8, không xem hay sửa được."
 	}
 	return string(data)
 }
