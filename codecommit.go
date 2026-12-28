@@ -24,11 +24,14 @@ type codeCommitAPI interface {
 	GetDifferences(context.Context, *codecommit.GetDifferencesInput, ...func(*codecommit.Options)) (*codecommit.GetDifferencesOutput, error)
 	ListPullRequests(context.Context, *codecommit.ListPullRequestsInput, ...func(*codecommit.Options)) (*codecommit.ListPullRequestsOutput, error)
 	GetPullRequest(context.Context, *codecommit.GetPullRequestInput, ...func(*codecommit.Options)) (*codecommit.GetPullRequestOutput, error)
+	GetMergeConflicts(context.Context, *codecommit.GetMergeConflictsInput, ...func(*codecommit.Options)) (*codecommit.GetMergeConflictsOutput, error)
 	GetBlob(context.Context, *codecommit.GetBlobInput, ...func(*codecommit.Options)) (*codecommit.GetBlobOutput, error)
 }
 
 func openCodeCommit(ctx context.Context, api codeCommitAPI, repo string, req Request) (*View, error) {
 	switch req.Action {
+	case "codecommit.status":
+		return repoStatus(ctx, api, repo)
 	case "codecommit.changes":
 		return changes(ctx, api, repo)
 	case "codecommit.prs":

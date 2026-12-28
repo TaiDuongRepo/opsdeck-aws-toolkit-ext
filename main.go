@@ -87,11 +87,28 @@ func run(ctx context.Context, arg string, dial connector) (*View, error) {
 	if req.Protocol != protocolVersion {
 		return nil, badRequest(fmt.Sprintf("Chỉ hỗ trợ protocol %d.", protocolVersion))
 	}
+	// Liệt kê profile chạy trước khi có setting, và không gọi AWS.
+	if req.Action == "aws.profiles" {
+		return profileOptions()
+	}
 	profile := req.Setting["profile"]
 	if profile == "" {
 		return nil, badRequest("Setting chưa có profile AWS.")
 	}
-	c, err := dial(ctx, profile, req.Setting["region"])
+	found, err := loadProfiles()
+	if err != nil {
+		return nil, err
+	}
+	known := found[profile]
+	if known == nil {
+		return nil, &Error{Code: "no_profile", Message: "Không có profile " + profile + " trong cấu hình AWS CLI của máy."}
+	}
+	// Region của profile đứng trên AWS_REGION trong môi trường; region trong setting đứng trên cả hai.
+	region := req.Setting["region"]
+	if region == "" {
+		region = known.region
+	}
+	c, err := dial(ctx, profile, region)
 	if err != nil {
 		return nil, err
 	}
@@ -130,10 +147,27 @@ func respond(view *View, err error, arg string) Response {
 	}
 	var req Request
 	_ = json.Unmarshal([]byte(arg), &req)
+	return Response{Error: explain(err, req.Setting["profile"])}
+}
+
+// explain đổi lỗi AWS thành câu nói được phải làm gì.
+func explain(err error, name string) *Error {
 	msg := err.Error()
-	low := strings.ToLower(msg)
-	if strings.Contains(low, "sso") || strings.Contains(low, "expired") || strings.Contains(low, "credential") {
-		return Response{Error: &Error{Code: "auth", Message: fmt.Sprintf("Chưa đăng nhập hoặc phiên đã hết hạn. Chạy: aws sso login --profile %s. Chi tiết: %s", req.Setting["profile"], msg)}}
+	switch {
+	case errorCode(err) == "RepositoryDoesNotExistException":
+		return &Error{Code: "not_found", Message: "Không có repository này ở region đang dùng của profile " + name + "."}
+	case denied(err):
+		return &Error{Code: "denied", Message: "Profile " + name + " không đủ quyền: " + msg}
 	}
-	return Response{Error: &Error{Code: "aws_error", Message: msg}}
+	low := strings.ToLower(msg)
+	expired := strings.Contains(low, "sso") || strings.Contains(low, "expired") || strings.Contains(low, "credential")
+	if !expired {
+		return &Error{Code: "aws_error", Message: msg}
+	}
+	found, _ := loadProfiles()
+	if p := found[name]; p != nil && p.sso {
+		return &Error{Code: "auth", Message: fmt.Sprintf("Phiên SSO đã hết hạn hoặc chưa đăng nhập. Chạy: aws sso login --profile %s", name)}
+	}
+	// Profile dùng role có thể dựa trên một profile SSO khác.
+	return &Error{Code: "auth", Message: fmt.Sprintf("Không lấy được credential của profile %s (nếu nó dùng SSO: aws sso login --profile %s). Chi tiết: %s", name, name, msg)}
 }
