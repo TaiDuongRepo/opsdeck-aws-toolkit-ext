@@ -61,7 +61,8 @@ pub fn render(base: str, blocks: [Block], query: [(str, str)]) -> str needs { Cl
     if !safe_value(blocks[ix].profile) { return muted("Profile không hợp lệ.") }
     let home = "<a class=\"item\" href=\"$base\">← Các kết nối</a>"
     try {
-        let body = browse(base, blocks[ix], query)?
+        // Link bên trong phải giữ setting đang chọn.
+        let body = browse("$base&amp;s=$ix", blocks[ix], query)?
         "$home$body"
     } catch {
         CliError.Failed { message } => {

@@ -47,10 +47,10 @@ test "tách URI S3" {
 test "S3: tổng quan, bucket, thư mục, xem file" {
     provide { Fake } {
         assert show([]).contains("bucket=logs&amp;prefix=a/")
-        assert show([("s", "0")]).contains("bucket=logs")
+        assert show([("s", "0")]).contains("&amp;s=0&amp;bucket=logs")
         let list = show([("s", "0"), ("bucket", "logs"), ("prefix", "a/")])
         assert list.contains("▸ b/") && list.contains("&lt;x&gt;.txt") && !list.contains("<x>")
-        assert list.contains("token=t1")
+        assert list.contains("&amp;s=0&amp;bucket=logs&amp;prefix=a/b/") && list.contains("token=t1")
         let file = show([("s", "0"), ("bucket", "logs"), ("key", "a.txt")])
         assert file.contains("&lt;script&gt;") && !file.contains("<script>")
         assert show([("s", "0"), ("bucket", "logs"), ("key", "big")]).contains("lớn hơn")
@@ -61,7 +61,7 @@ test "CodeCommit: repo, thư mục, file" {
     provide { Fake } {
         assert show([("s", "1")]).contains("repo=api")
         let root = show([("s", "1"), ("repo", "api")])
-        assert root.contains("ref=dev") && root.contains("▸ src") && root.contains("file=README.md")
+        assert root.contains("&amp;s=1&amp;repo=api&amp;ref=dev") && root.contains("▸ src") && root.contains("file=README.md")
         let file = show([("s", "1"), ("repo", "api"), ("file", "README.md")])
         assert file.contains("&lt;b&gt;hi")
     }

@@ -135,7 +135,13 @@ fn object_view(base: str, profile: str, at: Location) -> str needs { Cli } fails
         return out
     }
     let get: [str; 4] = ["s3", "cp", uri.clone(), "-"]
-    let body = esc(Cli.call(profile, get)?)
+    let content = Cli.call(profile, get)?
+    // Byte không phải UTF-8 về đây thành ký tự thay thế.
+    if content.contains("\0") || content.contains("�") {
+        out.push(muted("File nhị phân, không xem được."))
+        return out
+    }
+    let body = esc(content)
     out.push("<pre>$body</pre>")
     out
 }
