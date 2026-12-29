@@ -22,6 +22,8 @@ const (
 	browseTimeout = 15 * time.Second
 	// Lọc theo tên phải tự đọc từng trang; dừng sau ngần này để còn kịp trả lời, phần sau xem bằng cursor.
 	filterPages = 5
+	// OpsDeck chỉ hiện 1000 dòng một lần: dưới browsePage mục đã có, cộng thêm một trang lọc, không được vượt.
+	filterKeys = 800
 )
 
 // Browse là phần riêng của view "browse". Luôn đủ bốn khóa, kể cả khi rỗng.
@@ -100,7 +102,7 @@ func browseS3(ctx context.Context, c clients, req Request) (*View, error) {
 	}
 	pages := 1
 	if query != "" {
-		pages, in.MaxKeys = filterPages, aws.Int32(1000)
+		pages, in.MaxKeys = filterPages, aws.Int32(filterKeys)
 	}
 	var items []Item
 	next := ""
@@ -217,7 +219,7 @@ func browseCodeCommit(ctx context.Context, api codeCommitAPI, req Request) (*Vie
 			}
 		}
 		next = aws.ToString(out.NextToken)
-		if next == "" || len(items) >= browsePage {
+		if next == "" || len(items) > 0 {
 			break
 		}
 		in.NextToken = out.NextToken
@@ -243,7 +245,7 @@ func browseRepos(ctx context.Context, api codeCommitAPI, profile, query, cursor 
 			}
 		}
 		next = aws.ToString(out.NextToken)
-		if next == "" || len(names) >= browsePage {
+		if next == "" || len(names) > 0 {
 			break
 		}
 		in.NextToken = out.NextToken

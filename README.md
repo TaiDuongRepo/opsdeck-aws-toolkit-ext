@@ -26,7 +26,7 @@ Cần OpsDeck hỗ trợ chọn tài nguyên; bản cũ hơn vẫn cài được
 - Account ID và region được dò từ profile.
 - S3: bucket, rồi thư mục và file. Cả ba đều chọn được.
 - CodeCommit: repository, rồi nhánh (nhánh mặc định đứng đầu). Chọn nhánh thì Trạng thái và Changes theo nhánh đó, Pull request chỉ hiện PR gộp vào nhánh đó (lọc trong 100 PR đầu).
-- Ô lọc tìm theo một phần tên, không phân biệt hoa thường. Với thư mục lớn, mỗi lần đọc tối đa 5.000 mục rồi cho xem tiếp.
+- Ô lọc tìm theo một phần tên, không phân biệt hoa thường. Với thư mục lớn, mỗi lần đọc tối đa 4.000 mục rồi cho xem tiếp.
 
 | Quyền | Dùng để |
 |---|---|
