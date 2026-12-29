@@ -43,7 +43,7 @@ func parseRepo(path string) (repo, ref string, ok bool) {
 	}
 	if hasQuery {
 		value, found := strings.CutPrefix(query, "ref=")
-		// PathUnescape giữ nguyên "+" người dùng gõ tay.
+		// PathUnescape đọc được cả dạng mã hóa hết (%2F, %C3...), và giữ nguyên "+".
 		decoded, err := url.PathUnescape(value)
 		if !found || err != nil || decoded == "" {
 			return "", "", false
@@ -53,8 +53,11 @@ func parseRepo(path string) (repo, ref string, ok bool) {
 	return repo, ref, true
 }
 
+// Chỉ mã hóa ký tự làm đọc lại bị hiểu nhầm, còn lại để nguyên cho người dùng đọc được.
+var refEscaper = strings.NewReplacer("%", "%25", "&", "%26", "#", "%23", "+", "%2B")
+
 func repoPath(repo, ref string) string {
-	return "codecommit://" + repo + "?ref=" + url.QueryEscape(ref)
+	return "codecommit://" + repo + "?ref=" + refEscaper.Replace(ref)
 }
 
 func openCodeCommit(ctx context.Context, api codeCommitAPI, repo, ref string, req Request) (*View, error) {

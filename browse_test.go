@@ -80,7 +80,7 @@ func TestBrowseCodeCommit(t *testing.T) {
 	}
 	r := browse(t, "codecommit.browse", "codecommit://api", "")
 	want := `main codecommit://api?ref=main false true "api · main"` + "\n" +
-		`feature/a b+c codecommit://api?ref=feature%2Fa+b%2Bc false true "api · feature/a b+c"` + "\n" +
+		`feature/a b+c codecommit://api?ref=feature/a b%2Bc false true "api · feature/a b+c"` + "\n" +
 		`feat codecommit://api?ref=feat false true "api · feat"`
 	if got := listed(r); got != want || r.View.Items[0].Detail != "Nhánh mặc định" {
 		t.Error(got)
@@ -143,5 +143,29 @@ func TestDetect(t *testing.T) {
 	}
 	if e := explain(fmt.Errorf("x: %w", context.DeadlineExceeded), "demo"); e.Code != "timeout" {
 		t.Error(e)
+	}
+}
+
+// Đường dẫn ghi ra phải đọc được, và đọc lại đúng tên nhánh.
+func TestRepoPathReadable(t *testing.T) {
+	for branch, want := range map[string]string{
+		"feature/abc":        "feature/abc",
+		"feature/thanh toán": "feature/thanh toán",
+		"a+b":                "a%2Bb",
+		"100%":               "100%25",
+		"a%2Fb":              "a%252Fb",
+		"x&y#1":              "x%26y%231",
+	} {
+		path := repoPath("api", branch)
+		if path != "codecommit://api?ref="+want {
+			t.Errorf("%q ghi thành %s", branch, path)
+		}
+		if _, ref, ok := parseRepo(path); !ok || ref != branch {
+			t.Errorf("%q đọc lại thành %q", branch, ref)
+		}
+	}
+	// Dạng đã mã hóa hết vẫn đọc được.
+	if _, ref, ok := parseRepo("codecommit://api?ref=feature%2Fthanh%20to%C3%A1n"); !ok || ref != "feature/thanh toán" {
+		t.Error(ref)
 	}
 }
