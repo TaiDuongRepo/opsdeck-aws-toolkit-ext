@@ -6,7 +6,7 @@ Extension cho OpsDeck (Blood) để xem Amazon S3 và CodeCommit. **Chỉ đọc
 
 1. Trong OpsDeck, cài extension bằng link `https://github.com/TaiDuongRepo/opsdeck-aws-toolkit-ext.git` (hoặc thêm thư mục đã clone sẵn), rồi bấm đồng ý. OpsDeck tự build bằng lệnh `build` trong `opsdeck.json` (cần `mise`).
 2. Trong project, thêm setting **AWS**: chọn profile (lấy từ cấu hình AWS CLI trên máy), và tùy chọn account ID, region. Bỏ trống region thì dùng region của profile. Có account ID thì extension từ chối profile thuộc account khác.
-3. Thêm từng dòng với đường dẫn `s3://bucket/thu-muc/` hoặc `codecommit://ten-repo`, rồi bấm nút trên dòng.
+3. Thêm dòng bằng cách chọn **S3** hoặc **CodeCommit** rồi chọn từ danh sách, hoặc gõ đường dẫn: `s3://bucket/thu-muc/`, `codecommit://ten-repo`, `codecommit://ten-repo?ref=ten-nhanh`.
 
 Profile SSO thì đăng nhập trước: `aws sso login --profile <profile>`.
 
@@ -18,6 +18,24 @@ Profile SSO thì đăng nhập trước: `aws sso login --profile <profile>`.
 | Trạng thái | Hiện ngay dưới dòng repo: nhánh mặc định, commit mới nhất, số PR đang mở, gộp được hay xung đột (10 PR đầu) |
 | Changes | File mà commit mới nhất của nhánh mặc định đã đổi, mở được diff |
 | Pull request | 30 PR đang mở; chi tiết, file đổi và diff |
+
+## Chọn thay vì gõ
+
+Cần OpsDeck hỗ trợ chọn tài nguyên; bản cũ hơn vẫn cài được và nhập tay như trước.
+
+- Account ID và region được dò từ profile.
+- S3: bucket, rồi thư mục và file. Cả ba đều chọn được.
+- CodeCommit: repository, rồi nhánh (nhánh mặc định đứng đầu). Chọn nhánh thì Trạng thái và Changes theo nhánh đó, Pull request chỉ hiện PR gộp vào nhánh đó (lọc trong 100 PR đầu).
+- Ô lọc tìm theo một phần tên, không phân biệt hoa thường. Với thư mục lớn, mỗi lần đọc tối đa 4.000 mục rồi cho xem tiếp.
+
+| Quyền | Dùng để |
+|---|---|
+| `s3:ListAllMyBuckets` | Liệt kê bucket |
+| `s3:ListBucket` | Liệt kê thư mục và file |
+| `codecommit:ListRepositories` | Liệt kê repository |
+| `codecommit:GetRepository`, `codecommit:ListBranches` | Liệt kê nhánh |
+
+Thiếu quyền nào thì OpsDeck báo quyền đó, và vẫn gõ tay được.
 
 ## Sửa file trên S3
 
@@ -44,7 +62,7 @@ Quyền IAM cần thêm ngoài quyền xem:
 
 ## Giao thức
 
-OpsDeck chạy `command` trong `opsdeck.json` với một tham số JSON (`protocol`, `action`, `setting`, `item`, `params`). Chương trình in đúng một JSON ra stdout: `{"ok":true,"view":{...}}` hoặc `{"ok":false,"error":{"code","message"}}`. `view.kind` là `table`, `text`, `diff`, `fields`, `options` hoặc `editor` (`text`, `version`, `save_action`, `note`). Action ghi khai `write: true`; `s3.save` nhận `{"text","version"}` qua stdin, lỗi có mã `conflict`, `denied`, `invalid` hoặc `failed`. Trường có `options_action` lấy danh sách chọn từ action đó; action có `status: true` được OpsDeck tự gọi cho từng dòng.
+OpsDeck chạy `command` trong `opsdeck.json` với một tham số JSON (`protocol`, `action`, `setting`, `item`, `params`). Chương trình in đúng một JSON ra stdout: `{"ok":true,"view":{...}}` hoặc `{"ok":false,"error":{"code","message"}}`. `view.kind` là `table`, `text`, `diff`, `fields`, `options`, `editor` (`text`, `version`, `save_action`, `note`), `values` (`values`) hoặc `browse` (`path`, `crumbs`, `items`, `next`). Setting khai `detect_action` và `resources[].browse_action`; action chọn nhận `path`, `query`, `cursor` trong `params`. Action ghi khai `write: true`; `s3.save` nhận `{"text","version"}` qua stdin, lỗi có mã `conflict`, `denied`, `invalid` hoặc `failed`. Trường có `options_action` lấy danh sách chọn từ action đó; action có `status: true` được OpsDeck tự gọi cho từng dòng.
 
 Danh sách profile chỉ gồm tên, account ID và region; khóa và token không được đọc ra.
 

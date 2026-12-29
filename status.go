@@ -24,7 +24,7 @@ const (
 
 // repoStatus là tóm tắt hiện ngay dưới dòng codecommit://. Thiếu quyền ở một phần
 // thì phần khác vẫn hiện.
-func repoStatus(ctx context.Context, api codeCommitAPI, repo string) (*View, error) {
+func repoStatus(ctx context.Context, api codeCommitAPI, repo, ref string) (*View, error) {
 	info, err := api.GetRepository(ctx, &codecommit.GetRepositoryInput{RepositoryName: &repo})
 	if err != nil {
 		return nil, err
@@ -32,12 +32,19 @@ func repoStatus(ctx context.Context, api codeCommitAPI, repo string) (*View, err
 	view := &View{Kind: "fields", Title: repo}
 	add := func(label, value string) { view.Fields = append(view.Fields, Field{Label: label, Value: value}) }
 
-	branch := aws.ToString(info.RepositoryMetadata.DefaultBranch)
+	label, branch := "Nhánh mặc định", aws.ToString(info.RepositoryMetadata.DefaultBranch)
+	if ref != "" {
+		label, branch = "Nhánh", ref
+	}
 	if branch == "" {
-		add("Nhánh mặc định", "Chưa có commit nào")
+		add(label, "Chưa có commit nào")
 	} else {
-		add("Nhánh mặc định", branch)
+		add(label, branch)
 		latest, err := latestCommit(ctx, api, repo, branch)
+		// Nhánh đã chọn mà không còn thì cả dòng là lỗi.
+		if err != nil && ref != "" && errorCode(err) == "BranchDoesNotExistException" {
+			return nil, err
+		}
 		if err != nil {
 			latest = reason(err)
 		}
@@ -46,14 +53,26 @@ func repoStatus(ctx context.Context, api codeCommitAPI, repo string) (*View, err
 
 	prCtx, cancel := context.WithTimeout(ctx, prTimeout)
 	defer cancel()
-	ids, more, err := openPullRequests(prCtx, api, repo)
+	var ids []string
+	var more bool
+	if ref == "" {
+		ids, more, err = openPullRequests(prCtx, api, repo)
+	} else {
+		var prs []*types.PullRequest
+		prs, more, err = pullRequestsInto(prCtx, api, repo, ref)
+		for _, pr := range prs {
+			ids = append(ids, aws.ToString(pr.PullRequestId))
+		}
+	}
 	if err != nil {
 		add("PR đang mở", reason(err))
 		return view, nil
 	}
 	count := strconv.Itoa(len(ids))
-	if more {
+	if more && ref == "" {
 		count = "hơn " + count
+	} else if more {
+		count = "ít nhất " + count
 	}
 	add("PR đang mở", count)
 	if len(ids) > 0 {
