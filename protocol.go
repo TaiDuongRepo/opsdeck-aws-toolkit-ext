@@ -33,6 +33,9 @@ type View struct {
 	Version    string `json:"version,omitempty"`
 	SaveAction string `json:"save_action,omitempty"`
 	Note       string `json:"note,omitempty"`
+	// Chỉ cho kind "values": ô của setting được điền sẵn.
+	Values map[string]string `json:"values,omitempty"`
+	*Browse
 }
 
 type Field struct {

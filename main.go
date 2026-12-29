@@ -110,6 +110,21 @@ func run(ctx context.Context, arg string, stdin io.Reader, dial connector) (*Vie
 	if region == "" {
 		region = known.region
 	}
+	// Dò giá trị chạy trước khi kiểm account id: người dùng có thể đang đổi profile.
+	if req.Action == "aws.detect" {
+		ctx, cancel := context.WithTimeout(ctx, browseTimeout)
+		defer cancel()
+		c, err := dial(ctx, profile, known.region)
+		if err != nil {
+			return nil, err
+		}
+		return detect(ctx, known.region, c)
+	}
+	if strings.HasSuffix(req.Action, ".browse") {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, browseTimeout)
+		defer cancel()
+	}
 	c, err := dial(ctx, profile, region)
 	if err != nil {
 		return nil, err
@@ -130,13 +145,16 @@ func run(ctx context.Context, arg string, stdin io.Reader, dial connector) (*Vie
 		return openS3(ctx, c, req)
 	case req.Action == saveAction:
 		return saveObject(ctx, c, req, stdin)
+	case req.Action == "s3.browse":
+		return browseS3(ctx, c, req)
+	case req.Action == "codecommit.browse":
+		return browseCodeCommit(ctx, c.cc, req)
 	case strings.HasPrefix(req.Action, "codecommit."):
-		repo, ok := strings.CutPrefix(req.Item.Path, "codecommit://")
-		repo = strings.Trim(repo, "/")
-		if !ok || repo == "" || strings.Contains(repo, "/") {
+		repo, ref, ok := parseRepo(req.Item.Path)
+		if !ok {
 			return nil, badRequest("Đường dẫn CodeCommit có dạng codecommit://ten-repo.")
 		}
-		return openCodeCommit(ctx, c.cc, repo, req)
+		return openCodeCommit(ctx, c.cc, repo, ref, req)
 	}
 	return nil, badRequest("Không có action " + req.Action + ".")
 }
@@ -166,6 +184,10 @@ func respond(view *View, err error, arg string) Response {
 func explain(err error, name string) *Error {
 	msg := err.Error()
 	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return &Error{Code: "timeout", Message: "AWS không trả lời kịp. Kiểm tra mạng hoặc VPN rồi thử lại."}
+	case errorCode(err) == "BranchDoesNotExistException":
+		return &Error{Code: "not_found", Message: "Không còn nhánh này trong repository."}
 	case errorCode(err) == "RepositoryDoesNotExistException":
 		return &Error{Code: "not_found", Message: "Không có repository này ở region đang dùng của profile " + name + "."}
 	case denied(err):

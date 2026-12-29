@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/codecommit"
@@ -26,16 +29,42 @@ type codeCommitAPI interface {
 	GetPullRequest(context.Context, *codecommit.GetPullRequestInput, ...func(*codecommit.Options)) (*codecommit.GetPullRequestOutput, error)
 	GetMergeConflicts(context.Context, *codecommit.GetMergeConflictsInput, ...func(*codecommit.Options)) (*codecommit.GetMergeConflictsOutput, error)
 	GetBlob(context.Context, *codecommit.GetBlobInput, ...func(*codecommit.Options)) (*codecommit.GetBlobOutput, error)
+	ListRepositories(context.Context, *codecommit.ListRepositoriesInput, ...func(*codecommit.Options)) (*codecommit.ListRepositoriesOutput, error)
+	ListBranches(context.Context, *codecommit.ListBranchesInput, ...func(*codecommit.Options)) (*codecommit.ListBranchesOutput, error)
 }
 
-func openCodeCommit(ctx context.Context, api codeCommitAPI, repo string, req Request) (*View, error) {
+// parseRepo tách codecommit://repo?ref=nhánh. ref rỗng là nhánh mặc định.
+func parseRepo(path string) (repo, ref string, ok bool) {
+	rest, ok := strings.CutPrefix(path, "codecommit://")
+	rest, query, hasQuery := strings.Cut(rest, "?")
+	repo = strings.Trim(rest, "/")
+	if !ok || repo == "" || strings.Contains(repo, "/") {
+		return "", "", false
+	}
+	if hasQuery {
+		value, found := strings.CutPrefix(query, "ref=")
+		// PathUnescape giữ nguyên "+" người dùng gõ tay.
+		decoded, err := url.PathUnescape(value)
+		if !found || err != nil || decoded == "" {
+			return "", "", false
+		}
+		ref = decoded
+	}
+	return repo, ref, true
+}
+
+func repoPath(repo, ref string) string {
+	return "codecommit://" + repo + "?ref=" + url.QueryEscape(ref)
+}
+
+func openCodeCommit(ctx context.Context, api codeCommitAPI, repo, ref string, req Request) (*View, error) {
 	switch req.Action {
 	case "codecommit.status":
-		return repoStatus(ctx, api, repo)
+		return repoStatus(ctx, api, repo, ref)
 	case "codecommit.changes":
-		return changes(ctx, api, repo)
+		return changes(ctx, api, repo, ref)
 	case "codecommit.prs":
-		return pullRequests(ctx, api, repo)
+		return pullRequests(ctx, api, repo, ref)
 	case "codecommit.pr":
 		return pullRequest(ctx, api, repo, req.Params["id"])
 	case "codecommit.diff":
@@ -44,15 +73,18 @@ func openCodeCommit(ctx context.Context, api codeCommitAPI, repo string, req Req
 	return nil, badRequest("Không có action " + req.Action + ".")
 }
 
-// changes là các file commit mới nhất của nhánh mặc định đã đổi so với commit trước nó.
-func changes(ctx context.Context, api codeCommitAPI, repo string) (*View, error) {
-	info, err := api.GetRepository(ctx, &codecommit.GetRepositoryInput{RepositoryName: &repo})
-	if err != nil {
-		return nil, err
-	}
-	branch := aws.ToString(info.RepositoryMetadata.DefaultBranch)
+// changes là các file commit mới nhất của nhánh (ref, không có thì nhánh mặc định) đã đổi so với commit trước nó.
+func changes(ctx context.Context, api codeCommitAPI, repo, ref string) (*View, error) {
+	branch := ref
 	if branch == "" {
-		return textView(repo, "Repository chưa có commit nào."), nil
+		info, err := api.GetRepository(ctx, &codecommit.GetRepositoryInput{RepositoryName: &repo})
+		if err != nil {
+			return nil, err
+		}
+		branch = aws.ToString(info.RepositoryMetadata.DefaultBranch)
+		if branch == "" {
+			return textView(repo, "Repository chưa có commit nào."), nil
+		}
 	}
 	b, err := api.GetBranch(ctx, &codecommit.GetBranchInput{RepositoryName: &repo, BranchName: &branch})
 	if err != nil {
@@ -116,27 +148,39 @@ func differences(ctx context.Context, api codeCommitAPI, repo, before, after str
 	}
 }
 
-// pullRequests liệt kê PR đang mở, mới nhất trước.
-func pullRequests(ctx context.Context, api codeCommitAPI, repo string) (*View, error) {
-	out, err := api.ListPullRequests(ctx, &codecommit.ListPullRequestsInput{
-		RepositoryName:    &repo,
-		PullRequestStatus: types.PullRequestStatusEnumOpen,
-		MaxResults:        aws.Int32(maxPRs),
-	})
-	if err != nil {
-		return nil, err
-	}
+// pullRequests liệt kê PR đang mở, mới nhất trước. Có ref thì chỉ PR gộp vào nhánh đó.
+func pullRequests(ctx context.Context, api codeCommitAPI, repo, ref string) (*View, error) {
 	var prs []*types.PullRequest
-	for _, id := range out.PullRequestIds {
-		got, err := api.GetPullRequest(ctx, &codecommit.GetPullRequestInput{PullRequestId: &id})
+	more := false
+	if ref != "" {
+		var err error
+		if prs, more, err = pullRequestsInto(ctx, api, repo, ref); err != nil {
+			return nil, err
+		}
+	} else {
+		out, err := api.ListPullRequests(ctx, &codecommit.ListPullRequestsInput{
+			RepositoryName:    &repo,
+			PullRequestStatus: types.PullRequestStatusEnumOpen,
+			MaxResults:        aws.Int32(maxPRs),
+		})
 		if err != nil {
 			return nil, err
 		}
-		prs = append(prs, got.PullRequest)
+		if prs, err = getPullRequests(ctx, api, out.PullRequestIds); err != nil {
+			return nil, err
+		}
+		more = out.NextToken != nil
 	}
 	slices.SortFunc(prs, func(a, b *types.PullRequest) int {
 		return aws.ToTime(b.LastActivityDate).Compare(aws.ToTime(a.LastActivityDate))
 	})
+	note := "Còn PR khác, chỉ hiện 30 PR đầu."
+	if ref != "" && more {
+		note = "Mới lọc trong 100 PR đầu, có thể còn PR khác."
+	}
+	if len(prs) > maxPRs {
+		prs, more = prs[:maxPRs], true
+	}
 	var rows []Row
 	for _, pr := range prs {
 		id := aws.ToString(pr.PullRequestId)
@@ -146,10 +190,56 @@ func pullRequests(ctx context.Context, api codeCommitAPI, repo string) (*View, e
 			Params: map[string]string{"id": id},
 		})
 	}
-	if out.NextToken != nil {
-		rows = append(rows, Row{Cells: []string{"", "Còn PR khác, chỉ hiện 30 PR đầu.", "", ""}})
+	if more {
+		rows = append(rows, Row{Cells: []string{"", note, "", ""}})
 	}
-	return table("PR đang mở của "+repo, []string{"#", "Tiêu đề", "Người tạo", "Nhánh"}, rows), nil
+	title := "PR đang mở của " + repo
+	if ref != "" {
+		title += " vào " + ref
+	}
+	return table(title, []string{"#", "Tiêu đề", "Người tạo", "Nhánh"}, rows), nil
+}
+
+// getPullRequests lấy chi tiết từng PR, vài cái một lúc.
+func getPullRequests(ctx context.Context, api codeCommitAPI, ids []string) ([]*types.PullRequest, error) {
+	prs, errs := make([]*types.PullRequest, len(ids)), make([]error, len(ids))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 8)
+	for i, id := range ids {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			got, err := api.GetPullRequest(ctx, &codecommit.GetPullRequestInput{PullRequestId: &id})
+			if errs[i] = err; err == nil {
+				prs[i] = got.PullRequest
+			}
+		}()
+	}
+	wg.Wait()
+	return prs, errors.Join(errs...)
+}
+
+// pullRequestsInto lọc PR đang mở theo nhánh đích. CodeCommit không lọc hộ được.
+func pullRequestsInto(ctx context.Context, api codeCommitAPI, repo, branch string) ([]*types.PullRequest, bool, error) {
+	ids, more, err := openPullRequests(ctx, api, repo)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(ids) > maxCounted {
+		ids, more = ids[:maxCounted], true
+	}
+	all, err := getPullRequests(ctx, api, ids)
+	if err != nil {
+		return nil, false, err
+	}
+	into := all[:0]
+	for _, pr := range all {
+		if t := target(pr, repo); t != nil && strings.TrimPrefix(aws.ToString(t.DestinationReference), "refs/heads/") == branch {
+			into = append(into, pr)
+		}
+	}
+	return into, more, nil
 }
 
 // author là phần cuối của ARN người tạo.

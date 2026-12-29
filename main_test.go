@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,7 +33,10 @@ func (f fakeS3) HeadBucket(context.Context, *s3.HeadBucketInput, ...func(*s3.Opt
 	return &s3.HeadBucketOutput{BucketRegion: aws.String("ap-southeast-1")}, nil
 }
 
-func (f fakeS3) ListObjectsV2(context.Context, *s3.ListObjectsV2Input, ...func(*s3.Options)) (*s3.ListObjectsV2Output, error) {
+func (f fakeS3) ListObjectsV2(_ context.Context, in *s3.ListObjectsV2Input, _ ...func(*s3.Options)) (*s3.ListObjectsV2Output, error) {
+	if in.ContinuationToken != nil {
+		return &s3.ListObjectsV2Output{}, nil
+	}
 	return &s3.ListObjectsV2Output{
 		CommonPrefixes:        []s3types.CommonPrefix{{Prefix: aws.String("a/b/c/")}},
 		Contents:              []s3types.Object{{Key: aws.String("a/b/"), Size: aws.Int64(0)}, {Key: aws.String("a/b/x.yml"), Size: aws.Int64(3)}},
@@ -57,7 +61,7 @@ func (fakeCC) GetPullRequest(context.Context, *codecommit.GetPullRequestInput, .
 }
 
 func (fakeCC) GetDifferences(_ context.Context, in *codecommit.GetDifferencesInput, _ ...func(*codecommit.Options)) (*codecommit.GetDifferencesOutput, error) {
-	if aws.ToString(in.BeforeCommitSpecifier) != "base" {
+	if in.BeforeCommitSpecifier != nil && *in.BeforeCommitSpecifier != "base" {
 		return nil, errors.New("phải so từ merge base")
 	}
 	return &codecommit.GetDifferencesOutput{Differences: []types.Difference{{
@@ -335,7 +339,7 @@ func TestManifest(t *testing.T) {
 		if a.ID == saveAction && strings.Join(a.Applies, " ") != "s3://" {
 			t.Error(a.Applies)
 		}
-		if a.ID != "s3.open" && a.ID != saveAction && a.ID != "aws.profiles" && !strings.HasPrefix(a.ID, "codecommit.") {
+		if !slices.Contains([]string{"s3.open", saveAction, "aws.profiles", "aws.detect", "s3.browse"}, a.ID) && !strings.HasPrefix(a.ID, "codecommit.") {
 			t.Errorf("chưa xử lý %s", a.ID)
 		}
 	}
