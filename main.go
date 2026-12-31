@@ -161,7 +161,7 @@ func run(ctx context.Context, arg string, stdin io.Reader, dial connector) (*Vie
 			return nil, badRequest("Đường dẫn CodeCommit có dạng codecommit://ten-repo.")
 		}
 		if isSource(req.Action) {
-			return readSource(ctx, c.cc, c.region, repo, ref, req.Action)
+			return readSource(ctx, c.cc, c.region, repo, ref, req.Action, stdin)
 		}
 		return openCodeCommit(ctx, c.cc, repo, ref, req)
 	}

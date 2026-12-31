@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/url"
 	"slices"
 	"strconv"
@@ -20,14 +21,19 @@ import (
 const sourceTimeout = 15 * time.Second
 
 func isSource(action string) bool {
-	return action == "codecommit.pulls" || action == "codecommit.head" || action == recentAction
+	return action == "codecommit.pulls" || action == "codecommit.head" || action == branchesAction || action == commitsAction || action == recentAction
 }
 
-func readSource(ctx context.Context, api codeCommitAPI, region, repo, ref, action string) (*View, error) {
+func readSource(ctx context.Context, api codeCommitAPI, region, repo, ref, action string, stdin io.Reader) (*View, error) {
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 	defer cancel()
-	if action == "codecommit.head" {
+	switch action {
+	case "codecommit.head":
 		return headRecord(ctx, api, region, repo, ref)
+	case branchesAction:
+		return newBranches(ctx, api, region, repo, stdin, time.Now())
+	case commitsAction:
+		return latestCommits(ctx, api, region, repo, ref)
 	}
 	return pullRecords(ctx, api, region, repo, ref)
 }

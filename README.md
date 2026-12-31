@@ -27,7 +27,15 @@ OpsDeck có panel ở màn Everything thì tự gọi các nguồn chỉ đọc 
 |---|---|---|
 | `codecommit.pulls` | PR đang mở (30 PR đầu), kèm link AWS Console. Đường dẫn có `?ref=` thì chỉ PR gộp vào nhánh đó | `codecommit:ListPullRequests`, `codecommit:GetPullRequest` |
 | `codecommit.head` | Commit mới nhất của `?ref=`, hoặc của nhánh mặc định | `codecommit:GetRepository`, `codecommit:GetBranch`, `codecommit:GetCommit` |
+| `codecommit.branches` | Nhánh mới thấy trong 30 ngày qua, kèm commit cuối của nhánh (30 nhánh). Cần OpsDeck có giữ trạng thái cho nguồn (`state`) | `codecommit:ListBranches`, `codecommit:GetBranch`, `codecommit:BatchGetCommits` |
+| `codecommit.commits` | 10 commit mới nhất của mọi nhánh, hoặc chỉ của `?ref=` | `codecommit:GetRepository`, `codecommit:ListBranches`, `codecommit:GetBranch`, `codecommit:BatchGetCommits` |
 | `s3.recent` | File vừa đổi trong bucket hoặc thư mục, kể cả thư mục con, mới nhất trước (50 file). S3 chỉ liệt kê theo tên nên phải đọc cả danh sách: quá 10.000 file thì dừng và báo là có thể sót | `s3:ListBucket` |
+
+CodeCommit không cho biết ngày tạo nhánh. Nguồn `codecommit.branches` so danh sách nhánh với lần đọc trước, nên giờ của nhánh là lúc OpsDeck thấy nó lần đầu. Lần đọc đầu tiên chỉ ghi lại các nhánh đang có, không coi nhánh nào là mới.
+
+Repo lớn thì đọc bớt và nói rõ trên màn hình: quá 30 nhánh thì `codecommit.commits` chỉ xem nhánh mặc định, vì mỗi nhánh tốn một lời gọi (muốn xem nhánh khác thì khai thêm mục có `?ref=`); quá 5.000 nhánh thì không theo dõi được nhánh mới.
+
+Bấm vào một nhánh hay commit trên panel thì mở **Changes** của commit đó, cần thêm `codecommit:GetCommit`, `codecommit:GetDifferences` và `codecommit:GetBlob`.
 
 Link PR mở AWS Console bằng phiên đăng nhập của trình duyệt, không phải profile trong setting.
 

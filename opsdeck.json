@@ -2,7 +2,7 @@
   "protocol": 1,
   "id": "aws",
   "name": "AWS Toolkit",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "command": ["./bin/opsdeck-aws"],
   "build": ["mise", "exec", "--", "go", "build", "-trimpath", "-o", "bin/opsdeck-aws", "."],
   "settings": [
@@ -36,7 +36,9 @@
   ],
   "sources": [
     { "id": "codecommit.pulls", "title": "PR đang mở", "type": "pull_request", "applies_to": ["codecommit://"] },
-    { "id": "codecommit.head", "title": "Commit mới nhất của nhánh chính", "type": "commit", "applies_to": ["codecommit://"] },
+    { "id": "codecommit.head", "title": "Commit cuối của nhánh chính", "type": "commit", "applies_to": ["codecommit://"] },
+    { "id": "codecommit.branches", "title": "Nhánh mới", "type": "branch", "applies_to": ["codecommit://"], "state": true },
+    { "id": "codecommit.commits", "title": "Commit mới nhất", "type": "history", "applies_to": ["codecommit://"] },
     { "id": "s3.recent", "title": "File S3 vừa đổi", "type": "file", "applies_to": ["s3://"] }
   ]
 }
