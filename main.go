@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -42,6 +43,8 @@ func main() {
 type clients struct {
 	s3 func(region string) s3API
 	cc codeCommitAPI
+	// region thật sự đang dùng, để dựng link AWS Console.
+	region string
 	// account trả account id của profile.
 	account func(context.Context) (string, error)
 }
@@ -70,7 +73,8 @@ func connect(ctx context.Context, profile, region string) (clients, error) {
 				o.UsePathStyle = os.Getenv("AWS_ENDPOINT_URL") != "" || os.Getenv("AWS_ENDPOINT_URL_S3") != ""
 			})
 		},
-		cc: codecommit.NewFromConfig(cfg),
+		cc:     codecommit.NewFromConfig(cfg),
+		region: cfg.Region,
 		account: func(ctx context.Context) (string, error) {
 			out, err := sts.NewFromConfig(cfg).GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
 			if err != nil {
@@ -145,6 +149,8 @@ func run(ctx context.Context, arg string, stdin io.Reader, dial connector) (*Vie
 		return openS3(ctx, c, req)
 	case req.Action == saveAction:
 		return saveObject(ctx, c, req, stdin)
+	case req.Action == recentAction:
+		return recentRecords(ctx, c, req)
 	case req.Action == "s3.browse":
 		return browseS3(ctx, c, req)
 	case req.Action == "codecommit.browse":
@@ -153,6 +159,9 @@ func run(ctx context.Context, arg string, stdin io.Reader, dial connector) (*Vie
 		repo, ref, ok := parseRepo(req.Item.Path)
 		if !ok {
 			return nil, badRequest("Đường dẫn CodeCommit có dạng codecommit://ten-repo.")
+		}
+		if isSource(req.Action) {
+			return readSource(ctx, c.cc, c.region, repo, ref, req.Action)
 		}
 		return openCodeCommit(ctx, c.cc, repo, ref, req)
 	}
@@ -180,12 +189,21 @@ func respond(view *View, err error, arg string) Response {
 	return Response{Error: known}
 }
 
+// offline là chưa nối được tới máy nào, kể cả khi đang làm mới phiên SSO.
+func offline(err error) bool {
+	var dns *net.DNSError
+	var op *net.OpError
+	return errors.As(err, &dns) || (errors.As(err, &op) && op.Op == "dial")
+}
+
 // explain đổi lỗi AWS thành câu nói được phải làm gì.
 func explain(err error, name string) *Error {
 	msg := err.Error()
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return &Error{Code: "timeout", Message: "AWS không trả lời kịp. Kiểm tra mạng hoặc VPN rồi thử lại."}
+	case offline(err):
+		return &Error{Code: "network", Message: "Không nối được tới AWS. Kiểm tra mạng hoặc VPN."}
 	case errorCode(err) == "BranchDoesNotExistException":
 		return &Error{Code: "not_found", Message: "Không còn nhánh này trong repository."}
 	case errorCode(err) == "RepositoryDoesNotExistException":
