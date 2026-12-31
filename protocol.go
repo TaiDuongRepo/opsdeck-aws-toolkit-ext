@@ -41,7 +41,7 @@ type View struct {
 	More    bool     `json:"more,omitempty"`
 }
 
-// Record là một PR hoặc một commit. At là giây từ 1970.
+// Record là một PR, một commit hoặc một file. At là giây từ 1970.
 type Record struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
@@ -51,6 +51,7 @@ type Record struct {
 	By     string `json:"by,omitempty"`
 	Branch string `json:"branch,omitempty"`
 	Repo   string `json:"repo,omitempty"`
+	Note   string `json:"note,omitempty"`
 }
 
 type Field struct {

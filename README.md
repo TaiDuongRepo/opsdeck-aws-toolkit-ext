@@ -21,12 +21,13 @@ Profile SSO thì đăng nhập trước: `aws sso login --profile <profile>`.
 
 ## Nguồn dữ liệu cho panel
 
-OpsDeck có panel ở màn Everything thì tự gọi hai nguồn chỉ đọc này cho mỗi repo CodeCommit đã khai. Bản OpsDeck cũ bỏ qua chúng.
+OpsDeck có panel ở màn Everything thì tự gọi các nguồn chỉ đọc này cho mỗi repo CodeCommit và mỗi đường dẫn S3 đã khai. Bản OpsDeck cũ bỏ qua chúng.
 
 | Nguồn | Nội dung | Quyền |
 |---|---|---|
 | `codecommit.pulls` | PR đang mở (30 PR đầu), kèm link AWS Console. Đường dẫn có `?ref=` thì chỉ PR gộp vào nhánh đó | `codecommit:ListPullRequests`, `codecommit:GetPullRequest` |
 | `codecommit.head` | Commit mới nhất của `?ref=`, hoặc của nhánh mặc định | `codecommit:GetRepository`, `codecommit:GetBranch`, `codecommit:GetCommit` |
+| `s3.recent` | File vừa đổi trong bucket hoặc thư mục, kể cả thư mục con, mới nhất trước (50 file). S3 chỉ liệt kê theo tên nên phải đọc cả danh sách: quá 10.000 file thì dừng và báo là có thể sót | `s3:ListBucket` |
 
 Link PR mở AWS Console bằng phiên đăng nhập của trình duyệt, không phải profile trong setting.
 

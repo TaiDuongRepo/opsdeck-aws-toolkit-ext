@@ -149,6 +149,8 @@ func run(ctx context.Context, arg string, stdin io.Reader, dial connector) (*Vie
 		return openS3(ctx, c, req)
 	case req.Action == saveAction:
 		return saveObject(ctx, c, req, stdin)
+	case req.Action == recentAction:
+		return recentRecords(ctx, c, req)
 	case req.Action == "s3.browse":
 		return browseS3(ctx, c, req)
 	case req.Action == "codecommit.browse":

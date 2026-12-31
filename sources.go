@@ -19,7 +19,9 @@ import (
 // Màn chính gọi cho nhiều project cùng lúc, nên bỏ cuộc sớm hơn các action bấm tay.
 const sourceTimeout = 15 * time.Second
 
-func isSource(action string) bool { return action == "codecommit.pulls" || action == "codecommit.head" }
+func isSource(action string) bool {
+	return action == "codecommit.pulls" || action == "codecommit.head" || action == recentAction
+}
 
 func readSource(ctx context.Context, api codeCommitAPI, region, repo, ref, action string) (*View, error) {
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
@@ -112,15 +114,19 @@ func gitSeconds(date string) int64 {
 	return n
 }
 
-// consoleURL là trang của repository trên AWS Console, đúng phân vùng của region.
-func consoleURL(region, repo, page string) string {
-	domain := "console.aws.amazon.com"
+// consoleDomain là tên miền AWS Console của phân vùng chứa region.
+func consoleDomain(region string) string {
 	switch {
 	case strings.HasPrefix(region, "cn-"):
-		domain = "console.amazonaws.cn"
+		return "console.amazonaws.cn"
 	case strings.HasPrefix(region, "us-gov-"):
-		domain = "console.amazonaws-us-gov.com"
+		return "console.amazonaws-us-gov.com"
 	}
+	return "console.aws.amazon.com"
+}
+
+// consoleURL là trang của repository trên AWS Console, đúng phân vùng của region.
+func consoleURL(region, repo, page string) string {
 	r := url.QueryEscape(region)
-	return fmt.Sprintf("https://%s.%s/codesuite/codecommit/repositories/%s/%s?region=%s", r, domain, url.PathEscape(repo), page, r)
+	return fmt.Sprintf("https://%s.%s/codesuite/codecommit/repositories/%s/%s?region=%s", r, consoleDomain(region), url.PathEscape(repo), page, r)
 }

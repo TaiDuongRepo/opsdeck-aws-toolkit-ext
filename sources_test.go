@@ -146,7 +146,7 @@ func TestManifestSources(t *testing.T) {
 	if err := json.Unmarshal(data, &m); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.Sources) != 2 {
+	if len(m.Sources) != 3 {
 		t.Fatalf("%+v", m.Sources)
 	}
 	for _, s := range m.Sources {
