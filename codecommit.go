@@ -30,6 +30,7 @@ type codeCommitAPI interface {
 	GetMergeConflicts(context.Context, *codecommit.GetMergeConflictsInput, ...func(*codecommit.Options)) (*codecommit.GetMergeConflictsOutput, error)
 	GetBlob(context.Context, *codecommit.GetBlobInput, ...func(*codecommit.Options)) (*codecommit.GetBlobOutput, error)
 	ListRepositories(context.Context, *codecommit.ListRepositoriesInput, ...func(*codecommit.Options)) (*codecommit.ListRepositoriesOutput, error)
+	BatchGetCommits(context.Context, *codecommit.BatchGetCommitsInput, ...func(*codecommit.Options)) (*codecommit.BatchGetCommitsOutput, error)
 	ListBranches(context.Context, *codecommit.ListBranchesInput, ...func(*codecommit.Options)) (*codecommit.ListBranchesOutput, error)
 }
 
@@ -65,6 +66,9 @@ func openCodeCommit(ctx context.Context, api codeCommitAPI, repo, ref string, re
 	case "codecommit.status":
 		return repoStatus(ctx, api, repo, ref)
 	case "codecommit.changes":
+		if id := req.Params["commit"]; id != "" {
+			return commitChanges(ctx, api, repo, id, "")
+		}
 		return changes(ctx, api, repo, ref)
 	case "codecommit.prs":
 		return pullRequests(ctx, api, repo, ref)
@@ -93,8 +97,12 @@ func changes(ctx context.Context, api codeCommitAPI, repo, ref string) (*View, e
 	if err != nil {
 		return nil, err
 	}
-	head := aws.ToString(b.Branch.CommitId)
-	c, err := api.GetCommit(ctx, &codecommit.GetCommitInput{RepositoryName: &repo, CommitId: &head})
+	return commitChanges(ctx, api, repo, aws.ToString(b.Branch.CommitId), branch)
+}
+
+// commitChanges là các file một commit đã đổi so với commit trước nó. branch chỉ để ghi trong tên, có thể rỗng.
+func commitChanges(ctx context.Context, api codeCommitAPI, repo, id, branch string) (*View, error) {
+	c, err := api.GetCommit(ctx, &codecommit.GetCommitInput{RepositoryName: &repo, CommitId: &id})
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +110,7 @@ func changes(ctx context.Context, api codeCommitAPI, repo, ref string) (*View, e
 	if len(c.Commit.Parents) > 0 {
 		before = c.Commit.Parents[0]
 	}
-	rows, err := differences(ctx, api, repo, before, head)
+	rows, err := differences(ctx, api, repo, before, id)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +119,10 @@ func changes(ctx context.Context, api codeCommitAPI, repo, ref string) (*View, e
 		author = aws.ToString(c.Commit.Author.Name)
 	}
 	subject, _, _ := strings.Cut(aws.ToString(c.Commit.Message), "\n")
-	title := fmt.Sprintf("%s@%s · %.8s · %s · %s", repo, branch, head, author, subject)
+	if branch != "" {
+		branch = "@" + branch
+	}
+	title := fmt.Sprintf("%s%s · %.8s · %s · %s", repo, branch, id, author, subject)
 	return table(title, []string{"Đổi", "File"}, rows), nil
 }
 

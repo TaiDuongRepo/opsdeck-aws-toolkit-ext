@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -68,7 +69,7 @@ func TestRecentFiles(t *testing.T) {
 		ID: "cfg/sub/b c.yml", Title: "sub/b c.yml", At: 300, Repo: "kho", Note: size(5),
 		URL: "https://ap-southeast-1.console.aws.amazon.com/s3/object/kho?region=ap-southeast-1&prefix=cfg%2Fsub%2Fb+c.yml",
 	}
-	if got.View.Records[0] != want {
+	if !reflect.DeepEqual(got.View.Records[0], want) {
 		t.Errorf("mới nhất phải đứng đầu: %+v", got.View.Records[0])
 	}
 	if got.View.Records[2].ID != "cfg/a.yml" {

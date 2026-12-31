@@ -39,9 +39,13 @@ type View struct {
 	// Chỉ cho kind "records": dữ liệu của một nguồn trong "sources".
 	Records []Record `json:"records,omitempty"`
 	More    bool     `json:"more,omitempty"`
+	// Chỉ cho nguồn khai "state": OpsDeck giữ hộ và gửi lại qua stdin ở lần gọi sau.
+	State string `json:"state,omitempty"`
+	// Lúc bắt đầu theo dõi, giây từ 1970.
+	Since int64 `json:"since,omitempty"`
 }
 
-// Record là một PR, một commit hoặc một file. At là giây từ 1970.
+// Record là một PR, một commit, một nhánh hoặc một file. At là giây từ 1970; của nhánh là lúc thấy lần đầu.
 type Record struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
@@ -52,6 +56,11 @@ type Record struct {
 	Branch string `json:"branch,omitempty"`
 	Repo   string `json:"repo,omitempty"`
 	Note   string `json:"note,omitempty"`
+	// Giờ commit cuối của nhánh.
+	CommitAt int64 `json:"commit_at,omitempty"`
+	// Action chỉ đọc chạy khi bấm vào bản ghi.
+	Action string            `json:"action,omitempty"`
+	Params map[string]string `json:"params,omitempty"`
 }
 
 type Field struct {

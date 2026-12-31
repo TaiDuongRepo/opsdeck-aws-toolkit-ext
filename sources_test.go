@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -77,7 +78,7 @@ func TestPullsSource(t *testing.T) {
 		ID: "8", Title: "Sửa 8", State: "open", At: 1700009000, By: "an", Branch: "release", Repo: "api",
 		URL: "https://ap-southeast-1.console.aws.amazon.com/codesuite/codecommit/repositories/api/pull-requests/8/details?region=ap-southeast-1",
 	}
-	if got.View.Records[0] != want {
+	if !reflect.DeepEqual(got.View.Records[0], want) {
 		t.Errorf("PR mới nhất phải đứng đầu: %+v", got.View.Records[0])
 	}
 	got = source(t, api, "codecommit.pulls", "codecommit://api?ref=main")
@@ -146,7 +147,7 @@ func TestManifestSources(t *testing.T) {
 	if err := json.Unmarshal(data, &m); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.Sources) != 3 {
+	if len(m.Sources) != 5 {
 		t.Fatalf("%+v", m.Sources)
 	}
 	for _, s := range m.Sources {
