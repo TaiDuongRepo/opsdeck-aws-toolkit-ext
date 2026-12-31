@@ -19,6 +19,17 @@ Profile SSO thì đăng nhập trước: `aws sso login --profile <profile>`.
 | Changes | File mà commit mới nhất của nhánh mặc định đã đổi, mở được diff |
 | Pull request | 30 PR đang mở; chi tiết, file đổi và diff |
 
+## Nguồn dữ liệu cho panel
+
+OpsDeck có panel ở màn Everything thì tự gọi hai nguồn chỉ đọc này cho mỗi repo CodeCommit đã khai. Bản OpsDeck cũ bỏ qua chúng.
+
+| Nguồn | Nội dung | Quyền |
+|---|---|---|
+| `codecommit.pulls` | PR đang mở (30 PR đầu), kèm link AWS Console. Đường dẫn có `?ref=` thì chỉ PR gộp vào nhánh đó | `codecommit:ListPullRequests`, `codecommit:GetPullRequest` |
+| `codecommit.head` | Commit mới nhất của `?ref=`, hoặc của nhánh mặc định | `codecommit:GetRepository`, `codecommit:GetBranch`, `codecommit:GetCommit` |
+
+Link PR mở AWS Console bằng phiên đăng nhập của trình duyệt, không phải profile trong setting.
+
 ## Chọn thay vì gõ
 
 Cần OpsDeck hỗ trợ chọn tài nguyên; bản cũ hơn vẫn cài được và nhập tay như trước.

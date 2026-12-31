@@ -2,7 +2,7 @@
   "protocol": 1,
   "id": "aws",
   "name": "AWS Toolkit",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "command": ["./bin/opsdeck-aws"],
   "build": ["mise", "exec", "--", "go", "build", "-trimpath", "-o", "bin/opsdeck-aws", "."],
   "settings": [
@@ -33,5 +33,9 @@
     { "id": "codecommit.prs", "title": "Pull request", "readonly": true, "applies_to": ["codecommit://"] },
     { "id": "codecommit.pr", "title": "Chi tiết PR", "readonly": true, "applies_to": ["row:"] },
     { "id": "codecommit.diff", "title": "Diff", "readonly": true, "applies_to": ["row:"] }
+  ],
+  "sources": [
+    { "id": "codecommit.pulls", "title": "PR đang mở", "type": "pull_request", "applies_to": ["codecommit://"] },
+    { "id": "codecommit.head", "title": "Commit mới nhất của nhánh chính", "type": "commit", "applies_to": ["codecommit://"] }
   ]
 }

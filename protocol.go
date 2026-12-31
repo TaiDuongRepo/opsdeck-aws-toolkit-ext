@@ -36,6 +36,21 @@ type View struct {
 	// Chỉ cho kind "values": ô của setting được điền sẵn.
 	Values map[string]string `json:"values,omitempty"`
 	*Browse
+	// Chỉ cho kind "records": dữ liệu của một nguồn trong "sources".
+	Records []Record `json:"records,omitempty"`
+	More    bool     `json:"more,omitempty"`
+}
+
+// Record là một PR hoặc một commit. At là giây từ 1970.
+type Record struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	URL    string `json:"url"`
+	State  string `json:"state,omitempty"`
+	At     int64  `json:"at,omitempty"`
+	By     string `json:"by,omitempty"`
+	Branch string `json:"branch,omitempty"`
+	Repo   string `json:"repo,omitempty"`
 }
 
 type Field struct {
